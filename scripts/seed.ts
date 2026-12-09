@@ -8,7 +8,9 @@ const envIdx = process.argv.indexOf("--env");
 config({ path: envIdx > 0 ? process.argv[envIdx + 1] : ".env.local" });
 
 async function main() {
-  if (process.env.VERCEL_ENV === "production" || process.env.NODE_ENV === "production") {
+  // Na Vercel o build sempre roda com NODE_ENV=production; lá vale o VERCEL_ENV.
+  const isProd = process.env.VERCEL ? process.env.VERCEL_ENV !== "preview" : process.env.NODE_ENV === "production";
+  if (isProd) {
     throw new Error("Seed de demonstração bloqueado em produção.");
   }
   const url = (await import("../src/lib/db-env")).migrationDatabaseUrl()!;
@@ -30,8 +32,10 @@ async function main() {
   const seed = await seedBase(url);
   if (!process.argv.includes("--no-orders")) await seedDemoOrders(seed);
   console.log("Banco populado com dados fictícios.");
-  console.log(`Perfis de demonstração (senha "${DEMO_PASSWORD}"):`);
-  for (const u of DEMO_USERS) console.log(`  ${u.role.padEnd(11)} ${u.email}`);
+  if (!process.env.VERCEL) {
+    console.log(`Perfis de demonstração (senha "${DEMO_PASSWORD}"):`);
+    for (const u of DEMO_USERS) console.log(`  ${u.role.padEnd(11)} ${u.email}`);
+  }
   const { getPool } = await import("../src/server/db/client");
   await getPool().end();
 }

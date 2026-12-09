@@ -90,13 +90,16 @@ export async function seedBase(url: string, opts: { demoUsers?: boolean } = { de
   }
 
   if (opts.demoUsers !== false) {
-    const hash = await hashPassword(DEMO_PASSWORD);
+    // Fora do ambiente local (ex.: preview na Vercel) os perfis fictícios existem
+    // só como dados de referência: sem credencial, ninguém entra com eles.
+    const withLogin = !process.env.VERCEL;
+    const hash = withLogin ? await hashPassword(DEMO_PASSWORD) : null;
     for (const u of DEMO_USERS) {
       const [row] = await db
         .insert(s.users)
         .values({ name: u.name, email: u.email, sector: u.sector, jobTitle: u.jobTitle, roleId: roleIds[u.role], status: "active", isDemo: true })
         .returning();
-      await db.insert(s.authCredentials).values({ userId: row.id, passwordHash: hash });
+      if (hash) await db.insert(s.authCredentials).values({ userId: row.id, passwordHash: hash });
       out.users[u.key] = row.id;
     }
   }
