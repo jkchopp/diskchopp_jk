@@ -7,6 +7,8 @@ import { withUser } from "../db/client";
 import {
   cardReceivables,
   cashMovements,
+  cogsEntries,
+  revenueEntries,
   charges,
   customers,
   expenses,
@@ -271,5 +273,36 @@ export async function createTransfer(ctx: Ctx, input: unknown) {
       return t.id;
     });
     return result;
+  });
+}
+
+/** Receita reconhecida e custo da venda no período, por tipo e por pedido (mesma base do Dashboard). */
+export async function revenueAndCogs(ctx: Ctx, p: { from: string; to: string }) {
+  requirePerm(ctx, "finance.view");
+  return withUser(ctx.user.id, async (tx) => {
+    const rev = await tx
+      .select({ kind: revenueEntries.kind, n: sql<number>`coalesce(sum(${revenueEntries.amountCents}),0)::int` })
+      .from(revenueEntries)
+      .where(and(gte(revenueEntries.recognizedOn, p.from), lte(revenueEntries.recognizedOn, p.to)))
+      .groupBy(revenueEntries.kind);
+    const cogs = await tx
+      .select({ kind: cogsEntries.kind, n: sql<number>`coalesce(sum(${cogsEntries.costCents}),0)::int`, liters: sql<number>`coalesce(sum(${cogsEntries.liters} * ${cogsEntries.quantity}),0)::int` })
+      .from(cogsEntries)
+      .where(and(gte(cogsEntries.recognizedOn, p.from), lte(cogsEntries.recognizedOn, p.to)))
+      .groupBy(cogsEntries.kind);
+    const byOrder = await tx.execute<{ order_id: string; number: number; customer: string; revenue: number; cogs: number }>(sql`
+      with r as (select order_id, sum(amount_cents)::int as revenue from app.revenue_entries where recognized_on between ${p.from} and ${p.to} group by order_id),
+           c as (select order_id, sum(cost_cents)::int as cogs from app.cogs_entries where recognized_on between ${p.from} and ${p.to} group by order_id)
+      select o.id as order_id, o.number, cu.name as customer, coalesce(r.revenue,0)::int as revenue, coalesce(c.cogs,0)::int as cogs
+      from (select order_id from r union select order_id from c) ids
+      join app.orders o on o.id = ids.order_id
+      join app.customers cu on cu.id = o.customer_id
+      left join r on r.order_id = ids.order_id
+      left join c on c.order_id = ids.order_id
+      order by o.number desc
+      limit 500`);
+    const revenueCents = rev.reduce((a, r) => a + r.n, 0);
+    const cogsCents = cogs.reduce((a, r) => a + r.n, 0);
+    return { revenue: rev, cogs, revenueCents, cogsCents, grossCents: revenueCents - cogsCents, byOrder: byOrder.rows };
   });
 }

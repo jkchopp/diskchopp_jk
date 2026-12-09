@@ -7,7 +7,8 @@ import { Badge, Card, PageHeader, Table, Tabs, Td } from "@/components/ui";
 import { requirePageCtx } from "@/server/auth/current";
 import { can } from "@/server/context";
 import { listCatalog, listExecutions } from "@/server/services/tech-services";
-import { CATEGORY_OPTIONS, ExecutionForm, ServiceForm } from "./forms";
+import { ExecutionForm, ServiceForm } from "./forms";
+import { CATEGORY_OPTIONS } from "./options";
 
 export const metadata: Metadata = { title: "Serviços técnicos" };
 

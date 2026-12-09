@@ -2,15 +2,9 @@
 
 import { ActionForm, SelectField, SubmitButton, TextArea, TextField } from "@/components/forms";
 import { saveServiceAction, updateExecutionAction } from "./actions";
+import { CATEGORY_OPTIONS } from "./options";
 
-export const CATEGORY_OPTIONS = [
-  { value: "installation", label: "Instalação" },
-  { value: "uninstallation", label: "Retirada" },
-  { value: "sanitization", label: "Higienização" },
-  { value: "maintenance", label: "Manutenção" },
-  { value: "delivery", label: "Entrega/frete" },
-  { value: "other", label: "Outro" },
-];
+
 
 export function ServiceForm({ initial }: { initial?: { id: string; name: string; description: string; category: string; price: string; status: string; checklist: string[] } }) {
   return (

@@ -5,7 +5,7 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
-import { DEFAULT_ROLES, type RoleKey } from "@/domain/permissions";
+import { DEFAULT_ROLES } from "@/domain/permissions";
 import { DEFAULT_CREDIT_POLICY } from "@/domain/payments";
 import { hashPassword } from "./auth/password";
 import * as s from "./db/schema";

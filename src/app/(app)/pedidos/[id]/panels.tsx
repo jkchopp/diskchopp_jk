@@ -130,3 +130,13 @@ export function DeliverForm({ orderId, action }: { orderId: string; action: Para
     </ConfirmAction>
   );
 }
+
+export function SettleCardForm({ action, receivableId, netCents, accounts }: { action: Parameters<typeof ActionForm>[0]["action"]; receivableId: string; netCents: number; accounts: { id: string; name: string }[] }) {
+  return (
+    <ConfirmAction action={action} label="Conciliar" variant="secondary" title="Conciliar crédito da operadora" hidden={{ receivableId }} description="Informe o valor líquido efetivamente creditado; diferenças em relação ao previsto ficam registradas.">
+      <TextField label="Valor líquido creditado (R$)" name="net" inputMode="decimal" defaultValue={centsToInput(netCents)} required />
+      <TextField label="Data do crédito" name="settledOn" type="date" defaultValue={todayISO()} required />
+      <SelectField label="Conta" name="accountId" options={accounts.map((a) => ({ value: a.id, label: a.name }))} />
+    </ConfirmAction>
+  );
+}

@@ -32,13 +32,20 @@ export function ActionForm({
   idempotent?: boolean;
 }) {
   const [state, formAction] = useActionState(action, null);
-  const [key, setKey] = useState(() => crypto.randomUUID());
+  // Chave de idempotência por montagem + nº de sucessos: nova chave após cada envio bem-sucedido.
+  const [base] = useState(() => crypto.randomUUID());
+  const [seen, setSeen] = useState(state);
+  const [successes, setSuccesses] = useState(0);
+  if (state !== seen) {
+    setSeen(state);
+    if (state?.ok) setSuccesses((n) => n + 1);
+  }
+  const key = `${base}.${successes}`;
   const ref = useRef<HTMLFormElement>(null);
   const router = useRouter();
   useEffect(() => {
     if (!state) return;
     if (state.ok) {
-      setKey(crypto.randomUUID());
       if (resetOnSuccess) ref.current?.reset();
       onSuccess?.(state.data);
       if (redirectTo) router.push(typeof redirectTo === "function" ? redirectTo(state.data) : redirectTo);

@@ -149,10 +149,6 @@ function MoneyInput({ cents, onChange, id, disabled, scale = 2, ariaLabel }: { c
   const fmt = (v: number | null | undefined) => (v === null || v === undefined ? "" : scale === 2 ? centsToInput(v) : e4ToInput(v));
   const [text, setText] = useState(fmt(cents));
   const [focused, setFocused] = useState(false);
-  useEffect(() => {
-    if (!focused) setText(fmt(cents));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cents, focused]);
   return (
     <input
       id={id}
@@ -160,8 +156,11 @@ function MoneyInput({ cents, onChange, id, disabled, scale = 2, ariaLabel }: { c
       inputMode="decimal"
       disabled={disabled}
       className={cx(inputCls, "text-right tabular")}
-      value={text}
-      onFocus={() => setFocused(true)}
+      value={focused ? text : fmt(cents)}
+      onFocus={() => {
+        setText(fmt(cents));
+        setFocused(true);
+      }}
       onChange={(e) => setText(e.target.value)}
       onBlur={() => {
         setFocused(false);

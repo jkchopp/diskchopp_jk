@@ -18,7 +18,6 @@ import {
   customers,
   equipment,
   equipmentMovements,
-  equipmentReservations,
   orderEquipment,
   orderItems,
   orderServices,
