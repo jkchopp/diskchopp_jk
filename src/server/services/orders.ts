@@ -329,7 +329,7 @@ async function buildOrder(tx: Tx, ctx: Ctx, d: ParsedOrder, customerKind: Custom
   return { built, totals: totals!, plan, svcRows };
 }
 
-function equipmentPeriod(d: { deliveryDate: string | null; eventDate: string | null; orderDate: string; deliveryWindowStart: string | null; pickupDate: string | null; pickupTime: string | null }, mode: "temporary" | "fixed") {
+export function equipmentPeriod(d: { deliveryDate: string | null; eventDate: string | null; orderDate: string; deliveryWindowStart: string | null; pickupDate: string | null; pickupTime: string | null }, mode: "temporary" | "fixed") {
   const startDate = d.deliveryDate ?? d.eventDate ?? d.orderDate;
   const start = zonedToInstant(startDate, d.deliveryWindowStart ?? "00:00");
   if (mode === "fixed") return { start, end: null };

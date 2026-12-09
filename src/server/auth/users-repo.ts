@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { isPermission, type Permission } from "@/domain/permissions";
 import type { SessionUser } from "../context";
 import { withSystem } from "../db/client";
@@ -88,7 +88,7 @@ export async function recordAttempt(keys: string[], success: boolean) {
   await withSystem(async (tx) => {
     await tx.insert(loginAttempts).values(keys.map((key) => ({ key, success })));
     if (success) {
-      await tx.delete(loginAttempts).where(sql`${loginAttempts.key} = any(${keys}) and success = false`);
+      await tx.delete(loginAttempts).where(and(inArray(loginAttempts.key, keys), eq(loginAttempts.success, false)));
     }
   });
 }

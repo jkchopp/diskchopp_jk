@@ -115,6 +115,24 @@ export async function resetUserAccess(ctx: Ctx, userId: string) {
   return provider.requestReset({ id: u.id, email: u.email }, ctx.user.id);
 }
 
+/** Recuperação de MFA: remove autenticadores (Supabase) após conferência de identidade. */
+export async function resetUserMfa(ctx: Ctx, userId: string, reason: string) {
+  requirePerm(ctx, "users.admin");
+  if (!reason?.trim() || reason.trim().length < 3) throw new ValidationError("Informe como a identidade foi conferida.", { reason: "Obrigatório" });
+  const u = await withUser(ctx.user.id, async (tx) => {
+    const [row] = await tx.select().from(users).where(eq(users.id, userId));
+    if (!row) throw new NotFoundError();
+    await audit(tx, ctx, { action: "user.reset_mfa", entity: "users", entityId: userId, reason });
+    return row;
+  });
+  const provider = await getAuthProvider();
+  if (provider.kind !== "supabase") return { applied: false };
+  if (!u.authUserId) throw new ValidationError("Usuário ainda não ativou o acesso.");
+  const { adminResetMfa } = await import("../auth/supabase");
+  await adminResetMfa(u.authUserId);
+  return { applied: true };
+}
+
 export async function setMyTheme(ctx: Ctx, theme: string) {
   if (!["light", "dark", "system"].includes(theme)) throw new ValidationError("Tema inválido");
   await withUser(ctx.user.id, (tx) => tx.update(users).set({ theme }).where(eq(users.id, ctx.user.id)));

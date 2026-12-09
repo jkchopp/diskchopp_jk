@@ -128,3 +128,5 @@ export const COUNT_STATUS_LABEL = {
   approved: "Aprovada",
   cancelled: "Cancelada",
 } as const;
+
+export const PAYMENT_STATUS_TONE: Record<string, Tone> = { nothing_due: "neutral", open: "danger", partial: "warning", paid: "success", overpaid: "info" };

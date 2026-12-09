@@ -109,3 +109,57 @@ export const supabaseAuthProvider: AuthProvider = {
     };
   },
 };
+
+// ─────────── Fluxos auxiliares (somente AUTH_PROVIDER=supabase) ───────────
+
+/** Troca o código do link de convite/recuperação por sessão (rota /auth/callback). */
+export async function exchangeCode(code: string) {
+  const supabase = await serverClient();
+  const { error } = await supabase.auth.exchangeCodeForSession(code);
+  return !error;
+}
+
+/** Define a senha do usuário autenticado pelo link de convite/recuperação. */
+export async function setOwnPassword(password: string) {
+  const supabase = await serverClient();
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) throw new Error("Não foi possível definir a senha.");
+}
+
+/** Situação do MFA (TOTP) da sessão atual. */
+export async function mfaStatus() {
+  const supabase = await serverClient();
+  const { data } = await supabase.auth.mfa.listFactors();
+  const verified = (data?.totp ?? []).filter((f) => f.status === "verified");
+  return { hasFactor: verified.length > 0, factorId: verified[0]?.id ?? null };
+}
+
+/** Inicia o cadastro de TOTP; retorna QR (SVG data URL) e segredo para digitação manual. */
+export async function mfaEnroll() {
+  const supabase = await serverClient();
+  // Remove fatores não verificados de tentativas anteriores.
+  const { data: list } = await supabase.auth.mfa.listFactors();
+  for (const f of list?.all ?? []) if (f.status !== "verified") await supabase.auth.mfa.unenroll({ factorId: f.id });
+  const { data, error } = await supabase.auth.mfa.enroll({ factorType: "totp", friendlyName: "DISK CHOPP" });
+  if (error || !data) throw new Error("Não foi possível iniciar a verificação em duas etapas.");
+  return { factorId: data.id, qr: data.totp.qr_code, secret: data.totp.secret };
+}
+
+/** Verifica o código TOTP e eleva a sessão para aal2. */
+export async function mfaVerify(factorId: string, code: string) {
+  const supabase = await serverClient();
+  const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId, code });
+  return !error;
+}
+
+/**
+ * Recuperação de MFA (perda do aparelho): executada pela administração após
+ * conferência de identidade. Remove os fatores e encerra as sessões do usuário;
+ * no próximo acesso ele cadastra um novo autenticador.
+ */
+export async function adminResetMfa(authUserId: string) {
+  const admin = adminClient();
+  const { data } = await admin.auth.admin.mfa.listFactors({ userId: authUserId });
+  for (const f of data?.factors ?? []) await admin.auth.admin.mfa.deleteFactor({ userId: authUserId, id: f.id });
+  await admin.auth.admin.signOut(authUserId).catch(() => undefined);
+}
