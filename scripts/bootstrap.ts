@@ -42,6 +42,20 @@ async function main() {
 
   const [existingUser] = await db.select({ id: s.users.id }).from(s.users).where(sql`lower(${s.users.email}) = ${email}`);
   if (existingUser) {
+    // Reenvio pontual do link de definir senha (BOOTSTRAP_RESEND_LINK=true; remova depois).
+    if (provider === "supabase" && process.env.BOOTSTRAP_RESEND_LINK === "true") {
+      const { createClient } = await import("@supabase/supabase-js");
+      const { supabasePublishableKey } = await import("../src/lib/db-env");
+      const client = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, supabasePublishableKey()!, {
+        auth: { flowType: "implicit", persistSession: false, autoRefreshToken: false },
+      });
+      const appUrl = process.env.APP_URL ?? "http://localhost:3000";
+      const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo: `${appUrl}/auth/callback?next=/definir-senha` });
+      if (error) throw new Error(`Link não enviado pelo Supabase Auth: ${error.message}`);
+      console.log("Novo link de definir senha enviado ao administrador.");
+      await pool.end();
+      return;
+    }
     console.log("Administrador já cadastrado. Nada foi alterado.");
     await pool.end();
     return;
