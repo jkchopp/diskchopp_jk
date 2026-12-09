@@ -85,19 +85,20 @@ async function main() {
       await tx.insert(s.authCredentials).values({ userId: user.id, passwordHash: await hashPassword(process.env.BOOTSTRAP_ADMIN_PASSWORD!) });
     }
     await tx.insert(s.auditLog).values({ action: initialized ? "system.bootstrap_admin" : "system.bootstrap", entity: "users", entityId: user.id, data: { provider } });
+    // Convite dentro da transação: se o Supabase recusar, nada fica gravado e dá para rodar de novo.
+    if (provider === "supabase") {
+      const { createClient } = await import("@supabase/supabase-js");
+      const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, (await import("../src/lib/db-env")).supabaseSecretKey()!, { auth: { persistSession: false, autoRefreshToken: false } });
+      const appUrl = process.env.APP_URL ?? "http://localhost:3000";
+      const { error } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo: `${appUrl}/auth/callback?next=/definir-senha`, data: { name } });
+      if (error) throw new Error(`Convite não enviado pelo Supabase Auth: ${error.message}`);
+      console.log("Convite enviado ao administrador. MFA (TOTP) será exigido no primeiro acesso.");
+    } else {
+      console.log("Administrador local criado.");
+    }
     return user.id;
   });
 
-  if (provider === "supabase") {
-    const { createClient } = await import("@supabase/supabase-js");
-    const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, (await import("../src/lib/db-env")).supabaseSecretKey()!, { auth: { persistSession: false, autoRefreshToken: false } });
-    const appUrl = process.env.APP_URL ?? "http://localhost:3000";
-    const { error } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo: `${appUrl}/auth/callback?next=/definir-senha`, data: { name } });
-    if (error) throw new Error(`Convite não enviado pelo Supabase Auth: ${error.message}`);
-    console.log("Convite enviado ao administrador. MFA (TOTP) será exigido no primeiro acesso.");
-  } else {
-    console.log("Administrador local criado.");
-  }
   console.log(`Banco inicializado. Usuário administrador: ${userId}. Complete os dados da empresa em Configurações.`);
   await pool.end();
 }
