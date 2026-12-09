@@ -24,3 +24,10 @@
 | Visão do motorista | Requer conexão (sem modo offline) | PWA/offline em fase futura |
 | Rate limit | Por e-mail e por IP, persistido no banco (5 falhas / 15 min). Não substitui proteção de borda | Ativar Vercel Firewall/BotID em produção |
 | Anexos | Upload validado apenas para o logo da empresa (PNG ou JPEG, ≤ 300 KB, assinatura do arquivo verificada no servidor) | Outros anexos fora do escopo atual |
+
+## Decisão do responsável: verificação em duas etapas desligada
+
+Por decisão da JK CHOPP (09/12/2026), o preview roda com `REQUIRE_MFA_PRIVILEGED=false`:
+administradores e gerentes entram só com e-mail e senha. Para religar, basta voltar a variável
+para `true` na Vercel e publicar de novo. Cada usuário privilegiado configura o app autenticador
+no próximo acesso. Para produção, a recomendação continua sendo `true`.
