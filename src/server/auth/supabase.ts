@@ -101,8 +101,13 @@ export const supabaseAuthProvider: AuthProvider = {
   },
 
   async requestReset(user) {
-    const supabase = await serverClient();
-    await supabase.auth.resetPasswordForEmail(user.email, { redirectTo: `${appUrl()}/auth/callback?next=/definir-senha` });
+    // Fluxo implícito: o link funciona em qualquer navegador/dispositivo (o PKCE
+    // exigiria abrir no mesmo navegador de quem pediu o reenvio).
+    const supabase = createClient(env("NEXT_PUBLIC_SUPABASE_URL"), required(supabasePublishableKey(), "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"), {
+      auth: { flowType: "implicit", persistSession: false, autoRefreshToken: false },
+    });
+    const { error } = await supabase.auth.resetPasswordForEmail(user.email, { redirectTo: `${appUrl()}/auth/callback?next=/definir-senha` });
+    if (error) throw new Error("Falha ao enviar o link pelo Supabase Auth");
     return { emailed: true };
   },
 
@@ -122,6 +127,13 @@ export const supabaseAuthProvider: AuthProvider = {
 export async function exchangeCode(code: string) {
   const supabase = await serverClient();
   const { error } = await supabase.auth.exchangeCodeForSession(code);
+  return !error;
+}
+
+/** Valida link no formato token_hash (modelo de e-mail com {{ .TokenHash }}). */
+export async function verifyEmailToken(tokenHash: string, type: import("@supabase/supabase-js").EmailOtpType) {
+  const supabase = await serverClient();
+  const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
   return !error;
 }
 
