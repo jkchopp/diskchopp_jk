@@ -11,6 +11,22 @@ Este guia cobre só o que exige o seu login ou envolve segredos. O resto já est
 
 Tempo estimado: 15 minutos. Siga na ordem.
 
+## Links diretos
+
+| Onde | Link |
+|---|---|
+| 1.1 SQL Editor (senha do `diskchopp_server`) | https://supabase.com/dashboard/project/wncdspugiqecwmxfnard/sql/new |
+| 1.2 Senha do banco | https://supabase.com/dashboard/project/wncdspugiqecwmxfnard/database/settings |
+| 1.3 Conexões (botão Connect) | https://supabase.com/dashboard/project/wncdspugiqecwmxfnard?showConnect=true |
+| 1.4 Chaves de API | https://supabase.com/dashboard/project/wncdspugiqecwmxfnard/settings/api-keys |
+| 1.5 Provedores / cadastro público | https://supabase.com/dashboard/project/wncdspugiqecwmxfnard/auth/providers |
+| 1.5 MFA (TOTP) | https://supabase.com/dashboard/project/wncdspugiqecwmxfnard/auth/mfa |
+| 1.5 URLs de redirecionamento | https://supabase.com/dashboard/project/wncdspugiqecwmxfnard/auth/url-configuration |
+| 2.2 Variáveis da Vercel | https://vercel.com/almatti-creatives-projects/diskchopp/settings/environment-variables |
+| 2.3 Branch de produção | https://vercel.com/almatti-creatives-projects/diskchopp/settings/git |
+| Deploys | https://vercel.com/almatti-creatives-projects/diskchopp/deployments |
+| 2.4 Visibilidade do repositório | https://github.com/jkchopp/diskchopp_jk/settings |
+
 ---
 
 ## Parte 1: Supabase (https://supabase.com/dashboard)
