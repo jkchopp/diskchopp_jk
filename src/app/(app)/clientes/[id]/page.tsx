@@ -1,0 +1,292 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { formatDateBR, formatDateTimeBR, todayISO } from "@/domain/dates";
+import { CUSTOMER_KIND_LABEL, EQUIPMENT_STATUS_LABEL, FUNNEL_STAGES, ORDER_STATUS_LABEL, ORDER_STATUS_TONE, PARTNERSHIP_STAGES, SERVICE_STATUS_LABEL } from "@/domain/labels";
+import { formatBRL, formatPerLiter } from "@/domain/money";
+import { ConfirmAction, SelectField } from "@/components/forms";
+import { Badge, Card, DL, LinkButton, Money, PageHeader, Stat, StatusBadge, Table, Td } from "@/components/ui";
+import { requirePageCtx } from "@/server/auth/current";
+import { can } from "@/server/context";
+import { NotFoundError } from "@/server/errors";
+import { customerOptions, getCustomer360 } from "@/server/services/customers";
+import { listProducts } from "@/server/services/products";
+import { listActivePeople } from "@/server/services/users";
+import { completeCrmTaskAction, endPriceAction, mergeCustomersAction } from "../actions";
+import { InteractionForm, PriceForm, TaskForm } from "./crm-forms";
+
+export const metadata: Metadata = { title: "Cliente" };
+
+const INTERACTION_LABEL: Record<string, string> = { call: "Ligação", whatsapp: "WhatsApp", visit: "Visita", email: "E-mail", note: "Anotação", occurrence: "Ocorrência" };
+const WEEKDAY_SHORT = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+
+export default async function CustomerPage({ params }: { params: Promise<{ id: string }> }) {
+  const ctx = await requirePageCtx(["customers.view", "orders.view"]);
+  const { id } = await params;
+  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  let d: Awaited<ReturnType<typeof getCustomer360>>;
+  try {
+    d = await getCustomer360(ctx, id);
+  } catch (e) {
+    if (e instanceof NotFoundError) notFound();
+    throw e;
+  }
+  const c = d.customer;
+  const canEdit = can(ctx, "customers.edit");
+  const canPrices = can(ctx, "customers.prices");
+  const [prods, people, mergeCandidates] = await Promise.all([
+    canPrices ? listProducts(ctx) : Promise.resolve([]),
+    canEdit ? listActivePeople(ctx) : Promise.resolve([]),
+    canEdit && can(ctx, "customers.merge") ? customerOptions(ctx, "", c.kind as "fixed" | "event") : Promise.resolve([]),
+  ]);
+  const today = todayISO();
+  const stage = c.kind === "fixed" ? PARTNERSHIP_STAGES.find((s) => s.key === c.partnershipStage)?.label : FUNNEL_STAGES.find((s) => s.key === c.funnelStage)?.label;
+  const addr = c.address as { street?: string; number?: string; complement?: string; district?: string; city?: string; state?: string; zip?: string; lat?: number | null } | null;
+  const contacts = (c.contacts as { name: string; role?: string; phone?: string }[] | null) ?? [];
+  const activePrices = d.prices.filter((p) => !p.validTo);
+  const priceHistory = d.prices.filter((p) => p.validTo);
+  return (
+    <>
+      <PageHeader
+        title={c.name}
+        subtitle={
+          <span className="flex flex-wrap items-center gap-2">
+            <Badge tone={c.kind === "fixed" ? "blue" : "amber"}>{CUSTOMER_KIND_LABEL[c.kind as "fixed" | "event"]}</Badge>
+            {stage ? <Badge>{stage}</Badge> : null}
+            {c.commercialStatus === "inactive" ? <Badge tone="red">Inativo</Badge> : null}
+            {c.mergedIntoId ? (
+              <Link className="underline" href={`/clientes/${c.mergedIntoId}`}>
+                Mesclado em outro cadastro
+              </Link>
+            ) : null}
+          </span>
+        }
+        actions={
+          <>
+            {can(ctx, "orders.create") && !c.mergedIntoId ? (
+              <LinkButton href={`/pedidos/novo?cliente=${c.id}`} variant="primary">
+                Novo pedido
+              </LinkButton>
+            ) : null}
+            {canEdit ? <LinkButton href={`/clientes/${c.id}/editar`}>Editar</LinkButton> : null}
+          </>
+        }
+      />
+
+      <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
+        <Stat label="Último pedido" value={formatDateBR(d.metrics.lastOrderDate)} />
+        <Stat label="Pedidos válidos" value={d.metrics.orderCount} />
+        <Stat label="Frequência" value={d.metrics.frequencyDays ? `${d.metrics.frequencyDays} dias` : "—"} />
+        <Stat label="Média de litros" value={d.metrics.avgLiters ? `${d.metrics.avgLiters} L` : "—"} />
+        <Stat label="Ticket médio" value={formatBRL(d.metrics.ticketCents)} />
+        <Stat label="Total de litros" value={`${d.metrics.totalLiters} L`} hint={d.metrics.litersByBrand.map((b) => `${b.brand}: ${b.liters} L`).join(" · ") || undefined} />
+        {d.metrics.receivableCents !== null ? <Stat label="Em aberto" value={formatBRL(d.metrics.receivableCents)} href="/financas/receber" /> : null}
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Card title="Cadastro" className="lg:col-span-1">
+          <DL
+            items={[
+              ["Razão social", c.legalName],
+              ["Documento", c.document],
+              ["Telefone", c.phone],
+              ["E-mail", c.email],
+              ["Endereço", addr?.street ? `${addr.street}, ${addr.number ?? "s/n"}${addr.complement ? ` — ${addr.complement}` : ""} · ${addr.district ?? ""} · ${addr.city ?? ""}/${addr.state ?? ""}` : <Badge tone="amber">Endereço pendente</Badge>],
+              ["Contatos", contacts.map((k) => `${k.name}${k.role ? ` (${k.role})` : ""}${k.phone ? ` ${k.phone}` : ""}`).join("; ")],
+              ["Atendimento", c.serviceHours],
+              ["Dias de rota", ((c.routeDays as number[] | null) ?? []).map((n) => WEEKDAY_SHORT[n]).join(", ")],
+              ["Condição de pagamento", c.paymentTerms],
+              ["Origem do lead", c.leadSource],
+              ["Motivo de perda", c.lossReason],
+              ["Próximo contato", c.nextContactDate ? <span>{formatDateBR(c.nextContactDate)} {c.nextContactDate < today ? <Badge tone="red">vencido</Badge> : null}</span> : null],
+              ["Próxima ação", c.nextAction],
+              ["Observações", c.notes],
+            ]}
+          />
+        </Card>
+
+        <div className="space-y-4 lg:col-span-2">
+          <Card title="Pedidos" actions={<Link href={`/pedidos?cliente=${c.id}`} className="text-sm underline">Ver todos</Link>}>
+            <Table head={["Nº", "Data", "Evento", "Status", "Total"]} empty={!d.orders.length}>
+              {d.orders.slice(0, 15).map((o) => (
+                <tr key={o.id}>
+                  <Td>
+                    <Link href={`/pedidos/${o.id}`} className="font-medium text-brand-800 hover:underline dark:text-brand-200">
+                      #{o.number}
+                    </Link>
+                  </Td>
+                  <Td>{formatDateBR(o.orderDate)}</Td>
+                  <Td>{formatDateBR(o.eventDate)}</Td>
+                  <Td>
+                    <StatusBadge labels={ORDER_STATUS_LABEL} tones={ORDER_STATUS_TONE} value={o.status} />
+                  </Td>
+                  <Td num>
+                    <Money cents={o.dueTotalCents} />
+                    {o.consignedPotentialCents ? <div className="text-xs text-stone-500">+ potencial consignado {formatBRL(o.consignedPotentialCents)}</div> : null}
+                  </Td>
+                </tr>
+              ))}
+            </Table>
+          </Card>
+
+          {d.consignments.length || d.containers.length || d.fixedEquipment.length ? (
+            <Card title="Em posse do cliente">
+              {d.consignments.length ? (
+                <Table head={["Pedido", "Barril", "Entregue", "Consumido", "Devolvido", "Pendente", "Potencial"]}>
+                  {d.consignments.map((l) => {
+                    const pend = l.delivered - l.consumed - l.returnedOk - l.returnedLoss;
+                    return (
+                      <tr key={l.id}>
+                        <Td>
+                          <Link href={`/pedidos/${l.orderId}`} className="underline">
+                            ver pedido
+                          </Link>
+                        </Td>
+                        <Td>{l.liters} L</Td>
+                        <Td num>{l.delivered}</Td>
+                        <Td num>{l.consumed}</Td>
+                        <Td num>{l.returnedOk + l.returnedLoss}</Td>
+                        <Td num>{pend}</Td>
+                        <Td num>{formatBRL(pend * l.unitCents)}</Td>
+                      </tr>
+                    );
+                  })}
+                </Table>
+              ) : null}
+              {d.containers.length ? (
+                <p className="mt-3 text-sm">
+                  <strong>Vasilhames:</strong> {d.containers.map((k) => `${k.qty} × ${k.liters} L`).join(", ")}
+                </p>
+              ) : null}
+              {d.fixedEquipment.length ? (
+                <ul className="mt-3 space-y-1 text-sm">
+                  {d.fixedEquipment.map((e) => (
+                    <li key={e.id}>
+                      <Link href={`/equipamentos/${e.id}`} className="underline">
+                        {e.code} — {e.name}
+                      </Link>{" "}
+                      · {EQUIPMENT_STATUS_LABEL[e.status as keyof typeof EQUIPMENT_STATUS_LABEL] ?? e.status} · desde {formatDateTimeBR(e.custodySince)}
+                      {e.expectedReturnDate && e.expectedReturnDate < today ? <Badge tone="red">devolução atrasada</Badge> : null}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </Card>
+          ) : null}
+
+          {d.services.length ? (
+            <Card title="Serviços técnicos">
+              <ul className="space-y-1 text-sm">
+                {d.services.map((s) => (
+                  <li key={s.id}>
+                    #{s.orderNumber} · {s.description} · {SERVICE_STATUS_LABEL[s.status as keyof typeof SERVICE_STATUS_LABEL] ?? s.status} {s.scheduledDate ? `· ${formatDateBR(s.scheduledDate)}` : ""}
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          ) : null}
+        </div>
+      </div>
+
+      {can(ctx, "customers.view") ? (
+        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          <Card title="Preços negociados" className="lg:col-span-2">
+            <p className="mb-3 text-sm text-stone-600 dark:text-stone-400">
+              Prioridade: preço manual do pedido &gt; exceção da litragem &gt; preço do cliente por litro &gt; preço padrão da litragem. Alterações encerram a regra vigente e ficam no histórico.
+            </p>
+            <Table head={["Produto", "Litragem", "Tipo", "Preço/L", "Barril", "Desde", "Motivo", ""]} empty={!activePrices.length}>
+              {activePrices.map((p) => (
+                <tr key={p.id}>
+                  <Td>
+                    {p.brand} · {p.productName}
+                  </Td>
+                  <Td>{p.liters} L</Td>
+                  <Td>{p.kind === "variant" ? <Badge tone="amber">Exceção</Badge> : "Por litro"}</Td>
+                  <Td num>{formatPerLiter(p.priceE4)}</Td>
+                  <Td num>{formatBRL(Math.round((p.priceE4 * p.liters) / 100))}</Td>
+                  <Td>{formatDateTimeBR(p.validFrom)}</Td>
+                  <Td>
+                    {p.reason} <span className="text-xs text-stone-500">({p.createdByName})</span>
+                  </Td>
+                  <Td>{canPrices ? <ConfirmAction action={endPriceAction} label="Encerrar" title="Encerrar preço negociado" requireReason hidden={{ priceId: p.id }} description={`${p.liters} L a ${formatPerLiter(p.priceE4)}. O pedido volta a usar a próxima regra da prioridade.`} /> : null}</Td>
+                </tr>
+              ))}
+            </Table>
+            {canPrices && prods.length ? (
+              <div className="mt-4 border-t border-stone-200 pt-4 dark:border-stone-800">
+                <h3 className="mb-2 font-semibold">Cadastrar em massa</h3>
+                <PriceForm customerId={c.id} products={prods.map((p) => ({ id: p.id, label: `${p.brand} · ${p.name}`, liters: p.variants.map((v) => v.liters) }))} />
+              </div>
+            ) : null}
+            {priceHistory.length ? (
+              <details className="mt-4">
+                <summary className="cursor-pointer text-sm font-medium">Histórico ({priceHistory.length})</summary>
+                <Table head={["Produto", "Litragem", "Tipo", "Preço/L", "Vigência", "Motivo"]}>
+                  {priceHistory.map((p) => (
+                    <tr key={p.id}>
+                      <Td>{p.productName}</Td>
+                      <Td>{p.liters} L</Td>
+                      <Td>{p.kind === "variant" ? "Exceção" : "Por litro"}</Td>
+                      <Td num>{formatPerLiter(p.priceE4)}</Td>
+                      <Td>
+                        {formatDateTimeBR(p.validFrom)} → {formatDateTimeBR(p.validTo)}
+                      </Td>
+                      <Td>{p.reason}</Td>
+                    </tr>
+                  ))}
+                </Table>
+              </details>
+            ) : null}
+          </Card>
+
+          <Card title="Interações e visitas">
+            {canEdit || can(ctx, "agenda.execute") ? <InteractionForm customerId={c.id} /> : null}
+            <ol className="mt-4 space-y-3">
+              {d.interactions.map((i) => {
+                const visit = (i.data as { visit?: { delivered: string; collected: string; left: string } } | null)?.visit;
+                return (
+                  <li key={i.id} className="border-l-2 border-brand-300 pl-3 text-sm">
+                    <div className="text-xs text-stone-500">
+                      {formatDateTimeBR(i.occurredAt)} · {INTERACTION_LABEL[i.kind] ?? i.kind} · {i.userName ?? "—"}
+                    </div>
+                    <div>{i.summary}</div>
+                    {visit ? (
+                      <div className="text-xs text-stone-600 dark:text-stone-400">
+                        Entregue: {visit.delivered || "—"} · Recolhido: {visit.collected || "—"} · Deixado: {visit.left || "—"}
+                      </div>
+                    ) : null}
+                  </li>
+                );
+              })}
+              {!d.interactions.length ? <li className="text-sm text-stone-500">Nenhuma interação registrada.</li> : null}
+            </ol>
+          </Card>
+
+          <Card title="Tarefas e lembretes">
+            {canEdit ? <TaskForm customerId={c.id} people={people} /> : null}
+            <ul className="mt-4 divide-y divide-stone-200 text-sm dark:divide-stone-800">
+              {d.tasks.map((t) => (
+                <li key={t.id} className="flex items-center justify-between gap-2 py-2">
+                  <span className={t.doneAt ? "text-stone-400 line-through" : ""}>
+                    {formatDateBR(t.dueDate)} · {t.title} {!t.doneAt && t.dueDate < today ? <Badge tone="red">atrasada</Badge> : null}
+                  </span>
+                  {!t.doneAt && canEdit ? <ConfirmAction action={completeCrmTaskAction} label="Concluir" variant="secondary" title="Concluir tarefa" hidden={{ taskId: t.id }} /> : null}
+                </li>
+              ))}
+              {!d.tasks.length ? <li className="py-2 text-stone-500">Nenhuma tarefa.</li> : null}
+            </ul>
+          </Card>
+        </div>
+      ) : null}
+
+      {mergeCandidates.length > 1 && !c.mergedIntoId ? (
+        <Card title="Cadastro duplicado?" className="mt-4">
+          <p className="mb-2 text-sm">Mescla este cadastro em outro. Pedidos, preços, interações e saldos passam para o destino; este cadastro fica inativo apontando para o destino. A ação é auditada.</p>
+          <ConfirmAction action={mergeCustomersAction} label="Mesclar cadastro" title="Mesclar clientes" requireReason hidden={{ sourceId: c.id }} description={`Origem: ${c.name}. Escolha o cadastro que permanece.`}>
+            <SelectField label="Cadastro de destino" name="targetId" required options={mergeCandidates.filter((m) => m.id !== c.id).map((m) => ({ value: m.id, label: `${m.name} ${m.phone ? `· ${m.phone}` : ""}` }))} />
+          </ConfirmAction>
+        </Card>
+      ) : null}
+    </>
+  );
+}

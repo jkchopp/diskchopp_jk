@@ -1,0 +1,96 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { parseE4 } from "@/domain/money";
+import { ValidationError, type ActionResult } from "@/server/errors";
+import { addInteraction, completeCrmTask, endCustomerPrice, mergeCustomers, saveCrmTask, saveCustomer, setCustomerPrices } from "@/server/services/customers";
+import { fd, run } from "../../_lib/action";
+
+type Prev = ActionResult<unknown> | null;
+const R = ["/clientes", "/agenda", "/pedidos"];
+
+function customerFromForm(form: FormData) {
+  const f = fd(form);
+  const contactName = f.str("contactName");
+  return {
+    id: f.opt("id"),
+    kind: f.str("kind"),
+    name: f.str("name"),
+    legalName: f.str("legalName"),
+    document: f.str("document"),
+    phone: f.str("phone"),
+    email: f.str("email"),
+    address: {
+      street: f.str("street"),
+      number: f.str("number"),
+      complement: f.str("complement"),
+      district: f.str("district"),
+      city: f.str("city"),
+      state: f.str("state").toUpperCase(),
+      zip: f.str("zip"),
+      lat: f.str("lat") ? Number(f.str("lat").replace(",", ".")) : null,
+      lng: f.str("lng") ? Number(f.str("lng").replace(",", ".")) : null,
+    },
+    contacts: contactName ? [{ name: contactName, role: f.str("contactRole"), phone: f.str("contactPhone") }] : [],
+    serviceHours: f.str("serviceHours"),
+    routeDays: f.all("routeDays").map(Number),
+    paymentTerms: f.str("paymentTerms"),
+    notes: f.str("notes"),
+    commercialStatus: f.str("commercialStatus") || "active",
+    salesOwnerId: f.opt("salesOwnerId"),
+    partnershipStage: f.opt("partnershipStage"),
+    funnelStage: f.opt("funnelStage"),
+    leadSource: f.str("leadSource"),
+    lossReason: f.str("lossReason"),
+    nextContactDate: f.opt("nextContactDate"),
+    nextAction: f.str("nextAction"),
+  };
+}
+
+export async function saveCustomerAction(_: Prev, form: FormData) {
+  const res = await run((ctx) => saveCustomer(ctx, customerFromForm(form)), { revalidate: R });
+  if (res.ok) redirect(`/clientes/${res.data as string}`);
+  return res;
+}
+
+export async function addInteractionAction(_: Prev, form: FormData) {
+  const f = fd(form);
+  const visit = f.str("kind") === "visit" ? { delivered: f.str("visitDelivered"), collected: f.str("visitCollected"), left: f.str("visitLeft") } : null;
+  return run((ctx) => addInteraction(ctx, { customerId: f.str("customerId"), kind: f.str("kind"), summary: f.str("summary"), nextAction: f.str("nextAction"), nextContactDate: f.opt("nextContactDate"), visit }), {
+    revalidate: R,
+    message: "Interação registrada.",
+  });
+}
+
+export async function saveCrmTaskAction(_: Prev, form: FormData) {
+  const f = fd(form);
+  return run((ctx) => saveCrmTask(ctx, { customerId: f.opt("customerId"), title: f.str("title"), dueDate: f.str("dueDate"), assignedTo: f.opt("assignedTo") }), { revalidate: R, message: "Tarefa criada na agenda." });
+}
+
+export async function completeCrmTaskAction(_: Prev, form: FormData) {
+  return run((ctx) => completeCrmTask(ctx, fd(form).str("taskId")), { revalidate: R });
+}
+
+export async function setPricesAction(_: Prev, form: FormData) {
+  const f = fd(form);
+  return run(
+    (ctx) => {
+      const priceE4 = parseE4(f.str("price"));
+      if (priceE4 === null) throw new ValidationError("Informe o preço por litro.", { price: "Obrigatório" });
+      return setCustomerPrices(ctx, { customerId: f.str("customerId"), productId: f.str("productId"), liters: f.all("liters").map(Number), priceE4, kind: f.str("kind") || "product", reason: f.str("reason") });
+    },
+    { revalidate: R, message: "Preços negociados salvos (regra anterior encerrada no histórico)." },
+  );
+}
+
+export async function endPriceAction(_: Prev, form: FormData) {
+  const f = fd(form);
+  return run((ctx) => endCustomerPrice(ctx, f.str("priceId"), f.str("reason")), { revalidate: R });
+}
+
+export async function mergeCustomersAction(_: Prev, form: FormData) {
+  const f = fd(form);
+  const res = await run((ctx) => mergeCustomers(ctx, f.str("sourceId"), f.str("targetId"), f.str("reason")), { revalidate: R });
+  if (res.ok) redirect(`/clientes/${f.str("targetId")}`);
+  return res;
+}

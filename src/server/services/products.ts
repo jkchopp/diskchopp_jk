@@ -2,13 +2,15 @@ import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { resolvePrice, type CustomerKind, type CustomerPriceRule, type ManualPrice, type Modality, type PriceResult } from "@/domain/pricing";
 import { audit } from "../audit";
-import { requirePerm, type Ctx } from "../context";
+import { can, requireAny, requirePerm, type Ctx } from "../context";
 import { withUser, type Tx } from "../db/client";
 import { customerPrices, productVariants, products, variantPriceHistory } from "../db/schema";
 import { NotFoundError, ValidationError } from "../errors";
 import { parseInput, zText } from "./common";
 
 export async function listProducts(ctx: Ctx, opts: { includeInactive?: boolean } = {}) {
+  requireAny(ctx, ["products.view", "orders.create", "orders.edit", "customers.prices", "stock.view"]);
+  const showCost = can(ctx, "orders.view_costs") || can(ctx, "products.edit");
   return withUser(ctx.user.id, async (tx) => {
     const prods = await tx.select().from(products).orderBy(asc(products.brand), asc(products.name));
     const vars = await tx.select().from(productVariants).orderBy(asc(productVariants.liters));
@@ -16,7 +18,10 @@ export async function listProducts(ctx: Ctx, opts: { includeInactive?: boolean }
       .filter((p) => opts.includeInactive || p.status === "active")
       .map((p) => ({
         ...p,
-        variants: vars.filter((v) => v.productId === p.id && (opts.includeInactive || v.status === "active")),
+        variants: vars
+          .filter((v) => v.productId === p.id && (opts.includeInactive || v.status === "active"))
+          // Custo só para quem pode vê-lo (a API remove a coluna; o banco não restringe colunas).
+          .map((v) => (showCost ? v : { ...v, costPerLiterE4: null as unknown as number })),
       }));
   });
 }

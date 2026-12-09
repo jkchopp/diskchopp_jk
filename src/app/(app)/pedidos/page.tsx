@@ -10,7 +10,7 @@ import { listOrders } from "@/server/services/orders";
 
 export const metadata: Metadata = { title: "Pedidos" };
 
-type SP = { q?: string; from?: string; to?: string; kind?: string; status?: string; payment?: string; consig?: string; page?: string };
+type SP = { q?: string; from?: string; to?: string; kind?: string; status?: string; payment?: string; consig?: string; cliente?: string; page?: string };
 
 export default async function OrdersPage({ searchParams }: { searchParams: Promise<SP> }) {
   const ctx = await requirePageCtx(["orders.view", "orders.view_assigned"]);
@@ -23,6 +23,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     status: sp.status || undefined,
     payment: sp.payment || undefined,
     consignmentPending: sp.consig === "1",
+    customerId: sp.cliente && /^[0-9a-f-]{36}$/i.test(sp.cliente) ? sp.cliente : undefined,
     page: Number(sp.page) || 1,
   });
   const full = can(ctx, "orders.view");
@@ -43,6 +44,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
         }
       />
       <FilterBar action="/pedidos">
+        {sp.cliente ? <input type="hidden" name="cliente" value={sp.cliente} /> : null}
         <FilterField label="Busca">
           <input name="q" defaultValue={sp.q} placeholder="Nº, cliente, telefone, evento" className={inputCls} />
         </FilterField>

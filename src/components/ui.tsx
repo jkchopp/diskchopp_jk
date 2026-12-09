@@ -105,8 +105,12 @@ export function Table({ head, children, empty, foot }: { head: ReactNode[]; chil
   );
 }
 
-export function Td({ children, className, num }: { children?: ReactNode; className?: string; num?: boolean }) {
-  return <td className={cx("px-3 py-2 align-top", num && "text-right tabular whitespace-nowrap", className)}>{children}</td>;
+export function Td({ children, className, num, colSpan }: { children?: ReactNode; className?: string; num?: boolean; colSpan?: number }) {
+  return (
+    <td colSpan={colSpan} className={cx("px-3 py-2 align-top", num && "text-right tabular whitespace-nowrap", className)}>
+      {children}
+    </td>
+  );
 }
 
 export function Stat({ label, value, hint, href }: { label: string; value: ReactNode; hint?: ReactNode; href?: string }) {

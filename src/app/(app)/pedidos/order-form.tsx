@@ -994,8 +994,8 @@ function CustomerPicker({ onPick }: { onPick: (c: Customer) => void }) {
                 }
                 const r = await quickCustomerAction(draft);
                 if (r.ok) {
-                  const c = r.data as unknown as { id: string };
-                  onPick({ id: c.id, name: draft.name, kind: draft.kind, phone: draft.phone, document: draft.document, address: {} });
+                  const newId = r.data as unknown as string;
+                  onPick({ id: newId, name: draft.name, kind: draft.kind, phone: draft.phone, document: draft.document, address: {} });
                 } else setErr(r.error);
               })
             }

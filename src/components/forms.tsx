@@ -126,10 +126,10 @@ export function SelectField({
   );
 }
 
-export function Checkbox({ label, name, defaultChecked }: { label: string; name: string; defaultChecked?: boolean }) {
+export function Checkbox({ label, name, defaultChecked, value }: { label: string; name: string; defaultChecked?: boolean; value?: string }) {
   return (
     <label className="inline-flex items-center gap-2 text-sm">
-      <input type="checkbox" name={name} defaultChecked={defaultChecked} className="size-4 rounded border-stone-300 accent-brand-700" />
+      <input type="checkbox" name={name} value={value} defaultChecked={defaultChecked} className="size-4 rounded border-stone-300 accent-brand-700" />
       {label}
     </label>
   );
