@@ -88,3 +88,4 @@ Detalhes em [docs/operacao.md](docs/operacao.md).
 - [Validação, backup, restauração e rollback](docs/operacao.md)
 - [Supabase + Vercel: preview isolado e produção](docs/deploy-supabase-vercel.md)
 - [Premissas e limitações](docs/premissas-e-limitacoes.md)
+- [Passo a passo: ações manuais do preview](docs/passo-a-passo-preview.md)
