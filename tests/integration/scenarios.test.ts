@@ -317,6 +317,11 @@ describe("Boleto + PDF aberto pela logística", () => {
     expect(text.match(/TERMO DE RESPONSABILIDADE/g)?.length).toBe(2);
     expect(text.match(/Assinatura do Cliente/g)?.length).toBe(2);
     expect(text.match(/Entrega realizada em/g)?.length).toBe(2);
+    // Sem rodapé: nada de "Documento gerado", número de página ou repetição do código/via no pé.
+    expect(text).not.toContain("Documento gerado");
+    expect(text).not.toMatch(/Página \d/);
+    // O fechamento é o último bloco impresso da via.
+    expect(text.trimEnd().endsWith("às   ____ : ____")).toBe(true);
     expect(pdf.filename).toMatch(/^Pedido PED-\d{6}-\d{5} - .+\.pdf$/);
     expect(pdf.filename).not.toMatch(/Via/);
     // Código legado do boleto (não é linha digitável) sai como código de identificação.

@@ -1,7 +1,7 @@
 import "server-only";
 import PDFDocument from "pdfkit";
 import { asc, eq } from "drizzle-orm";
-import { formatDateBR, formatDateTimeBR } from "@/domain/dates";
+import { formatDateBR } from "@/domain/dates";
 import { formatBRL, formatPerLiter } from "@/domain/money";
 import { formatTaxId } from "@/domain/tax-id";
 import { ORDER_STATUS_LABEL, type OrderStatus } from "@/domain/labels";
@@ -112,8 +112,7 @@ export async function renderOrderPdf(ctx: Ctx, orderId: string, opts: OrderPdfOp
   const PW = doc.page.width;
   const PH = doc.page.height;
   const W = PW - 2 * M;
-  const FOOT_Y = PH - 30; // texto do rodapé (~10 mm da borda)
-  const BOTTOM = PH - 44; // limite do conteúdo
+  const BOTTOM = PH - M; // limite do conteúdo (mesma margem de impressão; sem rodapé)
   // Paleta: fundo branco; laranja só no traço do cabeçalho, na linha da tabela e no destaque do saldo.
   const C = pb
     ? { accent: "#000000", ink: "#111111", muted: "#555555", faint: "#7A7A7A", rule: "#BDBDBD", hair: "#DDDDDD", tint: "#EFEFEF" }
@@ -181,10 +180,13 @@ export async function renderOrderPdf(ctx: Ctx, orderId: string, opts: OrderPdfOp
     // Identificação da via: discreta, no canto superior direito.
     doc.font(FB).fontSize(6.5);
     const vw = doc.widthOfString(viaLabel.toUpperCase(), { characterSpacing: 0.5 }) + 16;
-    doc.roundedRect(M + W - vw, y - 14, vw, 12, 6).lineWidth(0.6).strokeColor(C.rule).stroke();
-    txt(viaLabel.toUpperCase(), M + W - vw, y - 11, { width: vw, align: "center", font: FB, size: 6.5, color: C.muted, spacing: 0.5 });
+    const title = isDraft ? "ORÇAMENTO" : "ORDEM DE SERVIÇO";
+    doc.font(FB).fontSize(12.5);
+    const px = M + W - doc.widthOfString(title) - vw - 8;
+    doc.roundedRect(px, y + 1, vw, 12, 6).lineWidth(0.6).strokeColor(C.rule).stroke();
+    txt(viaLabel.toUpperCase(), px, y + 4, { width: vw, align: "center", font: FB, size: 6.5, color: C.muted, spacing: 0.5 });
 
-    txt(isDraft ? "ORÇAMENTO" : "ORDEM DE SERVIÇO", rx, y, { width: rw, align: "right", font: FB, size: 12.5 });
+    txt(title, rx, y, { width: rw, align: "right", font: FB, size: 12.5 });
     txt(isDraft ? "Proposta de fornecimento" : "Comodato e fornecimento", rx, y + 15, { width: rw, align: "right", size: 7.3, color: C.muted });
     txt(code, rx, y + 26, { width: rw, align: "right", font: FB, size: 14, color: C.accent });
     txt(`Pedido ${formatDateBR(o.orderDate)}  ·  Emitida ${formatDateBR(new Date().toISOString().slice(0, 10))}  ·  ${statusLabel}`, rx, y + 44, {
@@ -214,7 +216,7 @@ export async function renderOrderPdf(ctx: Ctx, orderId: string, opts: OrderPdfOp
     const l2 = settings.email ?? "";
     const l3 = [settings.address, [settings.city, settings.state].filter(Boolean).join("/")].filter(Boolean).join(" — ");
     for (const l of [l1, l2, l3]) if (l) ty = txt(l, tx, ty + 1, { size: 7, color: C.muted, width: tw });
-    y = Math.max(ty, y + 54) + 6;
+    y = Math.max(ty, y + 53) + 5;
     hline(y, M, M + W, C.accent, 1.2); // detalhe laranja 1/3
     y += 10;
   };
@@ -502,7 +504,7 @@ export async function renderOrderPdf(ctx: Ctx, orderId: string, opts: OrderPdfOp
       doc.addPage();
       contHeader();
     }
-    y = Math.max(y, BOTTOM - h); // assinaturas alinhadas na base da folha
+    else y += 4; // espaçamento curto e uniforme após o resumo / observações
     txt("TERMO DE RESPONSABILIDADE E PAGAMENTO", M, y, { font: FB, size: 7.3, color: C.muted, spacing: 0.5 });
     y += 10;
     hline(y, M, M + W, C.hair);
@@ -524,10 +526,8 @@ export async function renderOrderPdf(ctx: Ctx, orderId: string, opts: OrderPdfOp
 
   const vias: PdfVia[] = viaChoice === "ambas" ? ["cliente", "jk"] : [viaChoice];
   const viaName = (v: PdfVia) => (v === "cliente" ? "Via do Cliente" : `Via da ${settings.tradeName}`);
-  const starts: number[] = [];
   vias.forEach((v, i) => {
     if (i > 0) doc.addPage();
-    starts.push(doc.bufferedPageRange().count - 1);
     viaLabel = viaName(v);
     drawHeader();
     drawClient();
@@ -538,21 +538,8 @@ export async function renderOrderPdf(ctx: Ctx, orderId: string, opts: OrderPdfOp
     drawClosing();
   });
 
-  // ── Rodapé em todas as páginas, dentro da área imprimível.
+  // Sem rodapé: código e via ficam no cabeçalho; depois das assinaturas, só papel em branco.
   const total = doc.bufferedPageRange().count;
-  const generated = formatDateTimeBR(new Date());
-  for (let pi = 0; pi < total; pi++) {
-    doc.switchToPage(pi);
-    const k = starts.filter((s0) => s0 <= pi).length - 1;
-    const first = starts[k];
-    const last = (starts[k + 1] ?? total) - 1;
-    const savedBottom = doc.page.margins.bottom;
-    doc.page.margins.bottom = 0;
-    hline(FOOT_Y - 5, M, M + W, C.hair);
-    txt(`${settings.tradeName} · Documento gerado pelo sistema em ${generated}`, M, FOOT_Y, { size: 6.5, color: C.faint, width: W * 0.55 });
-    txt(`${code} · ${viaName(vias[k]).toUpperCase()} · Página ${pi - first + 1} de ${last - first + 1}`, M + W * 0.4, FOOT_Y, { size: 6.5, color: C.faint, width: W * 0.6, align: "right" });
-    doc.page.margins.bottom = savedBottom;
-  }
 
   doc.end();
   await done;
