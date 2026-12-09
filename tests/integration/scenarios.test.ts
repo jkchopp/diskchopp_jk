@@ -1,0 +1,478 @@
+/**
+ * Cenários de aceite (seção 14) executados contra PostgreSQL real (diskchopp_test),
+ * pelos serviços de domínio, com RLS e papéis de banco ativos.
+ */
+import { randomUUID } from "node:crypto";
+import { eq, sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { addDays, todayISO } from "@/domain/dates";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
+import { getPool, withUser } from "@/server/db/client";
+import * as schema from "@/server/db/schema";
+import { cashMovements, charges, consignmentLines, customers, orders, payments, paymentAllocations, revenueEntries } from "@/server/db/schema";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
+import { resetDatabase, seedBase, type SeedResult } from "@/server/seed";
+import { ctxFor } from "@/server/seed-demo";
+import type { Ctx } from "@/server/context";
+import { getRoute, optimizeRoute } from "@/server/services/agenda";
+import { listConsignments, registerConsignmentEvent } from "@/server/services/consignment";
+import { quotePrices } from "@/server/services/products";
+import { cancelOrder, confirmOrder, deleteDraft, dispatchOrder, getOrder, listOrders, recalculateOrder, saveOrder } from "@/server/services/orders";
+import { registerPayment, reversePayment } from "@/server/services/payments";
+import { approveCount, getCount, manualMovement, negativeStockPending, openCount, recordCountLines, stockBalances, submitCount } from "@/server/services/stock";
+import { dashboard, salesReport } from "@/server/services/metrics";
+import { renderOrderPdf } from "@/server/pdf/order-pdf";
+
+let seed: SeedResult;
+// Conexão do dono do schema (ignora RLS), usada só para conferir resultados.
+const ownerPool = new Pool({ connectionString: process.env.MIGRATION_DATABASE_URL });
+const ownerDb = drizzle(ownerPool, { schema });
+const owner = <T>(fn: (db: typeof ownerDb) => Promise<T>) => fn(ownerDb);
+let admin: Ctx, commercial: Ctx, finance: Ctx, stock: Ctx, logistics: Ctx, logistics2: Ctx;
+const today = todayISO();
+const key = () => `t-${randomUUID()}`;
+
+const addr = { street: "Rua Teste", number: "1", district: "Centro", city: "São Paulo", state: "SP", lat: -23.55, lng: -46.63 };
+
+beforeAll(async () => {
+  const url = process.env.MIGRATION_DATABASE_URL!;
+  expect(url).toContain("diskchopp_test");
+  await resetDatabase(url);
+  seed = await seedBase(url);
+  [admin, commercial, finance, stock, logistics, logistics2] = await Promise.all(
+    ["admin", "commercial", "finance", "stock", "logistics", "logistics2"].map((k) => ctxFor(seed.users[k])),
+  );
+});
+
+afterAll(async () => {
+  await getPool().end();
+  await ownerPool.end();
+});
+
+async function balanceOf(variantId: string) {
+  const b = (await stockBalances(admin)).find((x) => x.variantId === variantId);
+  if (!b) throw new Error("variante sem saldo");
+  return b;
+}
+
+async function financeOf(orderId: string) {
+  return (await getOrder(admin, orderId)).finance!;
+}
+
+describe("Preço: 300/550 e snapshot", () => {
+  it("resolve 30 L = R$ 300 (variante do cliente) e 50 L = R$ 550 (preço por litro do produto)", async () => {
+    const quotes = await withUser(admin.user.id, (tx) =>
+      quotePrices(tx, seed.customers.bar, "fixed", [
+        { variantId: seed.variants.pilsen30, modality: "sale" },
+        { variantId: seed.variants.pilsen50, modality: "sale" },
+      ]),
+    );
+    expect((quotes[0].result as { barrelCents: number; origin: string }).barrelCents).toBe(30000);
+    expect((quotes[0].result as { barrelCents: number; origin: string }).origin).toBe("customer_variant");
+    expect((quotes[1].result as { barrelCents: number; origin: string }).barrelCents).toBe(55000);
+    expect((quotes[1].result as { barrelCents: number; origin: string }).origin).toBe("customer_product");
+  });
+
+  it("300 por barril ↔ 10/L; snapshot congelado após confirmação", async () => {
+    const o = await saveOrder(admin, {
+      customerId: seed.customers.restaurant,
+      orderDate: today,
+      deliveryAddress: addr,
+      items: [{ variantId: seed.variants.pilsen30, modality: "sale", quantity: 1, manual: { basis: "barrel", value: 30000 }, manualReason: "Negociado" }],
+    });
+    await confirmOrder(admin, o.id, key());
+    const before = await getOrder(admin, o.id);
+    expect(before.items[0].barrelCents).toBe(30000);
+    expect(before.items[0].pricePerLiterE4).toBe(100000);
+    expect(before.items[0].priceOrigin).toBe("manual");
+    // Muda a tabela do produto: o pedido confirmado não pode mudar.
+    await owner(async (tx) => {
+      await tx.execute(sql`update app.product_variants set price_fixed_e4 = 200000 where id = ${seed.variants.pilsen30}`);
+    });
+    const after = await getOrder(admin, o.id);
+    expect(after.items[0].barrelCents).toBe(30000);
+    expect(after.items[0].snapshot).toMatchObject({ liters: 30 });
+    // Recalcular exige ação explícita e permissão.
+    await expect(recalculateOrder(commercial, o.id, "teste")).rejects.toBeInstanceOf(ForbiddenError);
+    await owner(async (tx) => {
+      await tx.execute(sql`update app.product_variants set price_fixed_e4 = 120000 where id = ${seed.variants.pilsen30}`);
+    });
+  });
+
+  it("valor manual exige permissão e motivo", async () => {
+    await expect(
+      saveOrder(stock, { customerId: seed.customers.bar, orderDate: today, items: [{ variantId: seed.variants.pilsen30, modality: "sale", quantity: 1 }] }),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(
+      saveOrder(admin, { customerId: seed.customers.bar, orderDate: today, items: [{ variantId: seed.variants.pilsen30, modality: "sale", quantity: 1, manual: { basis: "liter", value: 90000 } }] }),
+    ).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it("margem abaixo de 20% exige autorização e motivo", async () => {
+    const below = { variantId: seed.variants.pilsen30, modality: "sale" as const, quantity: 1, manual: { basis: "liter" as const, value: 80000 }, manualReason: "Promoção" };
+    await expect(saveOrder(admin, { customerId: seed.customers.bar, orderDate: today, items: [below] })).rejects.toBeInstanceOf(ValidationError);
+    const ok = await saveOrder(admin, { customerId: seed.customers.bar, orderDate: today, items: [{ ...below, belowMarginReason: "Queima de lote" }] });
+    expect(ok.id).toBeTruthy();
+    await deleteDraft(admin, ok.id);
+  });
+});
+
+describe("Fluxo vertical: venda + bonificação + consignação → expedição → consignação → pagamento", () => {
+  let orderId: string;
+  let lineId: string;
+
+  it("confirma reservando estoque e expede com saída única", async () => {
+    const p30 = await balanceOf(seed.variants.pilsen30);
+    const p50 = await balanceOf(seed.variants.pilsen50);
+    const v20 = await balanceOf(seed.variants.vinho20);
+    const o = await saveOrder(commercial, {
+      customerId: seed.customers.bar,
+      orderDate: today,
+      deliveryDate: today,
+      deliveryWindowStart: "09:00",
+      deliveryWindowEnd: "11:00",
+      deliveryAddress: addr,
+      driverId: seed.users.logistics,
+      items: [
+        { variantId: seed.variants.pilsen30, modality: "sale", quantity: 1 },
+        { variantId: seed.variants.pilsen50, modality: "consignment", quantity: 2 },
+        { variantId: seed.variants.vinho20, modality: "bonus", quantity: 1 },
+      ],
+    });
+    orderId = o.id;
+    const draft = await getOrder(admin, orderId);
+    expect(draft.order.totals).toMatchObject({ salesSubtotalCents: 30000, consignedPotentialCents: 110000, dueTotalCents: 30000 });
+    expect(draft.items.find((i) => i.modality === "bonus")!.lineCents).toBe(0);
+    // Rascunho só simula: não reserva.
+    expect((await balanceOf(seed.variants.pilsen30)).reserved).toBe(p30.reserved);
+
+    const k = key();
+    await confirmOrder(commercial, orderId, k);
+    await confirmOrder(commercial, orderId, k); // duplo clique: idempotente
+    expect((await balanceOf(seed.variants.pilsen30)).reserved).toBe(p30.reserved + 1);
+    expect((await balanceOf(seed.variants.pilsen50)).reserved).toBe(p50.reserved + 2);
+
+    await dispatchOrder(stock, orderId, key());
+    const a30 = await balanceOf(seed.variants.pilsen30);
+    const a50 = await balanceOf(seed.variants.pilsen50);
+    const a20 = await balanceOf(seed.variants.vinho20);
+    expect(a30.physical).toBe(p30.physical - 1);
+    expect(a30.reserved).toBe(p30.reserved);
+    expect(a50.physical).toBe(p50.physical - 2);
+    expect(a50.atCustomers).toBe(p50.atCustomers + 2);
+    expect(a20.physical).toBe(v20.physical - 1);
+    const fin = await financeOf(orderId);
+    expect(fin.dueCents).toBe(30000); // consignado ainda não é devido
+    const lines = await listConsignments(admin, { customerId: seed.customers.bar });
+    lineId = lines.find((l) => l.orderId === orderId)!.id;
+  });
+
+  it("2 barris consignados: consome 1 e devolve 1 apto", async () => {
+    const before50 = await balanceOf(seed.variants.pilsen50);
+    const k = key();
+    await registerConsignmentEvent(commercial, { lineId, kind: "consume", quantity: 1, idempotencyKey: k });
+    await registerConsignmentEvent(commercial, { lineId, kind: "consume", quantity: 1, idempotencyKey: k }); // reprocesso
+    await registerConsignmentEvent(commercial, { lineId, kind: "return_ok", quantity: 1, idempotencyKey: key() });
+    await expect(registerConsignmentEvent(commercial, { lineId, kind: "consume", quantity: 1, idempotencyKey: key() })).rejects.toBeInstanceOf(ValidationError);
+    const [line] = await owner((tx) => tx.select().from(consignmentLines).where(eq(consignmentLines.id, lineId)));
+    expect(line).toMatchObject({ delivered: 2, consumed: 1, returnedOk: 1, returnedLoss: 0 });
+    const fin = await financeOf(orderId);
+    expect(fin.dueCents).toBe(30000 + 55000);
+    expect(fin.consignment.dueCents).toBe(55000);
+    const after50 = await balanceOf(seed.variants.pilsen50);
+    expect(after50.physical).toBe(before50.physical + 1);
+    expect(after50.atCustomers).toBe(before50.atCustomers - 2);
+    const rev = await owner((tx) => tx.select().from(revenueEntries).where(eq(revenueEntries.orderId, orderId)));
+    expect(rev.reduce((a, r) => a + r.amountCents, 0)).toBe(85000);
+  });
+
+  it("pagamento registrado dentro da consignação aparece uma vez no financeiro", async () => {
+    const k = key();
+    const input = { orderId, amountCents: 55000, method: "pix", accountId: seed.accounts.bank, receivedOn: today, consignmentLineId: lineId, idempotencyKey: k };
+    const p1 = await registerPayment(finance, input);
+    const p2 = await registerPayment(finance, input);
+    expect(p2.paymentId).toBe(p1.paymentId);
+    const pays = await owner((tx) => tx.select().from(payments).where(eq(payments.orderId, orderId)));
+    expect(pays).toHaveLength(1);
+    const cash = await owner((tx) => tx.select().from(cashMovements).where(eq(cashMovements.paymentId, p1.paymentId)));
+    expect(cash).toHaveLength(1);
+    const fin = await financeOf(orderId);
+    expect(fin.consignment.status).toBe("paid");
+    expect(fin.mainStatus).toBe("open");
+  });
+});
+
+describe("Pagamentos 300 + 200, estorno e duplo clique", () => {
+  let orderId: string;
+  it("parciais, quitação, estorno com motivo e proteção contra replay", async () => {
+    const o = await saveOrder(admin, {
+      customerId: seed.customers.restaurant,
+      orderDate: today,
+      deliveryAddress: addr,
+      items: [{ variantId: seed.variants.pilsen50, modality: "sale", quantity: 1, manual: { basis: "barrel", value: 50000 }, manualReason: "Fechado em 500" }],
+    });
+    orderId = o.id;
+    await confirmOrder(admin, orderId, key());
+    expect((await financeOf(orderId)).dueCents).toBe(50000);
+    const k1 = key();
+    const pay = { orderId, method: "pix", accountId: seed.accounts.bank, receivedOn: today };
+    const [r1, r1b] = await Promise.all([registerPayment(finance, { ...pay, amountCents: 30000, idempotencyKey: k1 }), registerPayment(finance, { ...pay, amountCents: 30000, idempotencyKey: k1 })]);
+    expect(r1.paymentId).toBe(r1b.paymentId);
+    expect((await financeOf(orderId)).status).toBe("partial");
+    const r2 = await registerPayment(finance, { ...pay, amountCents: 20000, idempotencyKey: key() });
+    let fin = await financeOf(orderId);
+    expect(fin.paidCents).toBe(50000);
+    expect(fin.status).toBe("paid");
+
+    await expect(reversePayment(finance, { paymentId: r2.paymentId, reason: "x" })).rejects.toBeInstanceOf(ValidationError);
+    await expect(reversePayment(commercial, { paymentId: r2.paymentId, reason: "Pix devolvido" })).rejects.toBeInstanceOf(ForbiddenError);
+    const rk = key();
+    await Promise.allSettled([
+      reversePayment(finance, { paymentId: r2.paymentId, reason: "Pix devolvido", idempotencyKey: rk }),
+      reversePayment(finance, { paymentId: r2.paymentId, reason: "Pix devolvido", idempotencyKey: rk }),
+    ]);
+    // Segundo estorno do mesmo recebimento não gera novo lançamento.
+    await expect(reversePayment(finance, { paymentId: r2.paymentId, reason: "Pix devolvido de novo", idempotencyKey: key() })).resolves.toMatchObject({ already: true });
+    fin = await financeOf(orderId);
+    expect(fin.paidCents).toBe(30000);
+    expect(fin.status).toBe("partial");
+    const rows = await owner((tx) => tx.select().from(payments).where(eq(payments.orderId, orderId)));
+    expect(rows.map((r) => r.amountCents).sort((a, b) => a - b)).toEqual([-20000, 20000, 30000]);
+  });
+
+  it("excedente é explícito", async () => {
+    await registerPayment(finance, { orderId, method: "cash", accountId: seed.accounts.cash, receivedOn: today, amountCents: 25000, idempotencyKey: key() });
+    const fin = await financeOf(orderId);
+    expect(fin.status).toBe("overpaid");
+    expect(fin.excessCents).toBe(5000);
+  });
+});
+
+describe("Crédito 999,99 (2x) vs 1.000,00 (3x)", () => {
+  async function planFor(cents: number, installments: number) {
+    const o = await saveOrder(admin, {
+      customerId: seed.customers.restaurant,
+      orderDate: today,
+      items: [{ variantId: seed.variants.ipa50, modality: "sale", quantity: 1, manual: { basis: "barrel", value: cents }, manualReason: "Teste de parcelamento" }],
+      paymentPlan: [{ method: "credit", amountCents: cents, installments }],
+    });
+    const [row] = await owner((tx) => tx.select({ plan: orders.paymentPlan }).from(orders).where(eq(orders.id, o.id)));
+    await deleteDraft(admin, o.id);
+    return (row.plan as { credit: { interestCents: number; interestFreeMax: number; totalCustomerCents: number } }[])[0].credit;
+  }
+  it("999,99 em 3x tem juros; 1.000,00 em 3x não", async () => {
+    const a2 = await planFor(99999, 2);
+    expect(a2.interestFreeMax).toBe(2);
+    expect(a2.interestCents).toBe(0);
+    const a3 = await planFor(99999, 3);
+    expect(a3.interestCents).toBeGreaterThan(0);
+    const b3 = await planFor(100000, 3);
+    expect(b3.interestFreeMax).toBe(3);
+    expect(b3.interestCents).toBe(0);
+    expect(b3.totalCustomerCents).toBe(100000);
+  });
+});
+
+describe("Boleto + PDF aberto pela logística", () => {
+  let orderId: string;
+  it("vencimento em dias corridos e PDF sem dados internos", async () => {
+    const o = await saveOrder(commercial, {
+      customerId: seed.customers.maria,
+      orderDate: today,
+      eventDate: addDays(today, 2),
+      deliveryDate: addDays(today, 2),
+      deliveryAddress: addr,
+      driverId: seed.users.logistics,
+      internalNotes: "SEGREDO-INTERNO",
+      deliveryNotes: "Tocar a campainha",
+      items: [{ variantId: seed.variants.pilsen30, modality: "sale", quantity: 1 }],
+      paymentPlan: [{ method: "boleto", amountCents: 42000, boleto: { issueDate: "2026-01-30", days: 30, code: "0000.1111" } }],
+    });
+    orderId = o.id;
+    await confirmOrder(commercial, orderId, key());
+    const [ch] = await owner((tx) => tx.select().from(charges).where(eq(charges.orderId, orderId)));
+    expect(ch.dueDate).toBe("2026-03-01");
+    expect(ch.boletoCode).toBe("0000.1111");
+    // Baixa só com recebimento confirmado: sem pagamento o boleto segue em aberto.
+    expect((await financeOf(orderId)).status).toBe("open");
+
+    const view = await getOrder(logistics, orderId);
+    expect(view.order.internalNotes).toBe("");
+    expect(view.finance).toBeNull();
+    expect(view.items[0].costCents).toBeNull();
+    expect(view.items[0].barrelCents).toBeNull();
+
+    const pdf = await renderOrderPdf(logistics, orderId);
+    const text = pdf.text;
+    expect(text).toContain("Tocar a campainha");
+    expect(text).not.toContain("SEGREDO-INTERNO");
+    expect(pdf.bytes.subarray(0, 5).toString()).toBe("%PDF-");
+    // Outro entregador, sem tarefa no pedido, não abre o PDF.
+    await expect(renderOrderPdf(logistics2, orderId)).rejects.toBeInstanceOf(NotFoundError);
+  });
+});
+
+describe("Venda com estoque zero", () => {
+  it("permite expedir e sinaliza estoque negativo para regularização", async () => {
+    const before = await balanceOf(seed.variants.weiss30);
+    expect(before.physical).toBe(0);
+    const o = await saveOrder(admin, {
+      customerId: seed.customers.bar,
+      orderDate: today,
+      items: [{ variantId: seed.variants.weiss30, modality: "sale", quantity: 2 }],
+    });
+    await confirmOrder(admin, o.id, key());
+    expect((await balanceOf(seed.variants.weiss30)).available).toBe(-2);
+    await dispatchOrder(stock, o.id, key());
+    const after = await balanceOf(seed.variants.weiss30);
+    expect(after.physical).toBe(-2);
+    expect(after.negative).toBe(true);
+    const pend = await negativeStockPending(stock);
+    expect(pend.some((p) => p.variantId === seed.variants.weiss30)).toBe(true);
+    await manualMovement(stock, { variantId: seed.variants.weiss30, kind: "entry", quantity: 2, reason: "Compra regularizada", idempotencyKey: key() });
+    expect((await balanceOf(seed.variants.weiss30)).negative).toBe(false);
+  });
+});
+
+describe("Contagem semanal com movimento concorrente, aprovada uma vez", () => {
+  it("ajusta pela divergência no corte e não duplica ajuste", async () => {
+    const countId = await openCount(stock, {});
+    await expect(openCount(stock, {})).rejects.toBeInstanceOf(ConflictError);
+    // Movimento após o corte: não pode distorcer a divergência.
+    await manualMovement(stock, { variantId: seed.variants.ipa30, kind: "entry", quantity: 5, reason: "Chegada durante a contagem", idempotencyKey: key() });
+    const detail = await getCount(stock, countId);
+    const lines = detail.lines.map((l) => ({
+      id: l.id,
+      countedQty: l.variantId === seed.variants.ipa30 ? l.referenceQty - 1 : l.referenceQty,
+      justification: l.variantId === seed.variants.ipa30 ? "Barril avariado" : "",
+    }));
+    await recordCountLines(stock, countId, lines);
+    await submitCount(stock, countId);
+    const beforeIpa = await balanceOf(seed.variants.ipa30);
+    await expect(approveCount(stock, countId)).resolves.toBeTruthy(); // estoque tem stock.approve
+    const again = await Promise.allSettled([approveCount(admin, countId), approveCount(admin, countId)]);
+    expect(again.every((r) => r.status === "fulfilled")).toBe(true);
+    const afterIpa = await balanceOf(seed.variants.ipa30);
+    expect(afterIpa.physical).toBe(beforeIpa.physical - 1);
+  });
+});
+
+describe("Dois usuários disputando o mesmo equipamento", () => {
+  it("apenas uma reserva vence; a outra recebe conflito claro", async () => {
+    const mk = (ctx: Ctx, customerId: string) =>
+      saveOrder(ctx, {
+        customerId,
+        orderDate: today,
+        eventDate: addDays(today, 10),
+        eventStart: "18:00",
+        eventEnd: "23:00",
+        deliveryDate: addDays(today, 10),
+        pickupDate: addDays(today, 11),
+        pickupTime: "10:00",
+        items: [{ variantId: seed.variants.pilsen50, modality: "sale", quantity: 1 }],
+        equipment: [{ equipmentId: seed.equipment["CH-03"], mode: "temporary" }],
+      });
+    const a = await mk(commercial, seed.customers.maria);
+    const b = await mk(admin, seed.customers.joao);
+    const res = await Promise.allSettled([confirmOrder(commercial, a.id, key()), confirmOrder(admin, b.id, key())]);
+    const ok = res.filter((r) => r.status === "fulfilled");
+    const fail = res.filter((r) => r.status === "rejected") as PromiseRejectedResult[];
+    expect(ok).toHaveLength(1);
+    expect(fail).toHaveLength(1);
+    expect(fail[0].reason).toBeInstanceOf(ConflictError);
+  });
+});
+
+describe("Edição/cancelamento com reserva, entrega ou pagamento", () => {
+  it("cancelar confirmado libera reserva; cancelar expedido exige devolução e preserva pagamento", async () => {
+    const base = await balanceOf(seed.variants.vinho30);
+    const o = await saveOrder(admin, { customerId: seed.customers.bar, orderDate: today, items: [{ variantId: seed.variants.vinho30, modality: "sale", quantity: 2 }] });
+    await confirmOrder(admin, o.id, key());
+    expect((await balanceOf(seed.variants.vinho30)).reserved).toBe(base.reserved + 2);
+    // Edição após confirmação recalcula a reserva pela diferença.
+    const input = { id: o.id, customerId: seed.customers.bar, orderDate: today, items: [{ variantId: seed.variants.vinho30, modality: "sale" as const, quantity: 3 }] };
+    await saveOrder(admin, input);
+    expect((await balanceOf(seed.variants.vinho30)).reserved).toBe(base.reserved + 3);
+    await expect(deleteDraft(admin, o.id)).rejects.toBeInstanceOf(ConflictError);
+    await cancelOrder(admin, o.id, { reason: "Cliente desistiu" });
+    const after = await balanceOf(seed.variants.vinho30);
+    expect(after.reserved).toBe(base.reserved);
+    expect(after.physical).toBe(base.physical);
+
+    const o2 = await saveOrder(admin, { customerId: seed.customers.bar, orderDate: today, items: [{ variantId: seed.variants.vinho30, modality: "sale", quantity: 1 }] });
+    await confirmOrder(admin, o2.id, key());
+    await dispatchOrder(stock, o2.id, key());
+    await registerPayment(finance, { orderId: o2.id, amountCents: 10000, method: "pix", accountId: seed.accounts.bank, receivedOn: today, idempotencyKey: key() });
+    const detail = await getOrder(admin, o2.id);
+    await saveOrder(admin, { id: o2.id, customerId: seed.customers.bar, orderDate: today, deliveryNotes: "Header editável", items: [{ id: detail.items[0].id, variantId: seed.variants.vinho30, modality: "sale", quantity: 1 }] });
+    await expect(
+      saveOrder(admin, { id: o2.id, customerId: seed.customers.bar, orderDate: today, items: [{ id: detail.items[0].id, variantId: seed.variants.vinho30, modality: "sale", quantity: 2 }] }),
+    ).rejects.toBeInstanceOf(ValidationError);
+    await cancelOrder(admin, o2.id, { reason: "Devolvido intacto", returns: [{ orderItemId: detail.items[0].id, returnedOk: 1, lost: 0 }] });
+    expect((await balanceOf(seed.variants.vinho30)).physical).toBe(base.physical);
+    const fin = await financeOf(o2.id);
+    expect(fin.receivedCents).toBe(10000); // recebimento preservado: exige estorno explícito
+    expect(fin.excessCents).toBe(10000);
+  });
+});
+
+describe("Logística sem acesso a finanças nem a pedidos fora do escopo (API e RLS)", () => {
+  it("API nega e RLS devolve zero linhas", async () => {
+    await expect(registerPayment(logistics, { orderId: randomUUID(), amountCents: 1, method: "pix", accountId: seed.accounts.bank, receivedOn: today, idempotencyKey: key() })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(dashboard(logistics, { from: today, to: today })).rejects.toBeInstanceOf(ForbiddenError);
+    const list = await listOrders(logistics, {});
+    expect(list.rows.length).toBeGreaterThan(0);
+    expect(list.sums).toBeNull();
+    const own = await withUser(logistics.user.id, (tx) => tx.select({ id: orders.id, driverId: orders.driverId }).from(orders));
+    expect(own.every((o) => o.driverId === logistics.user.id || o.driverId === null)).toBe(true);
+    const otherOrders = await withUser(logistics2.user.id, (tx) => tx.select({ id: orders.id }).from(orders));
+    const all = await owner((db) => db.select({ id: orders.id }).from(orders));
+    expect(otherOrders.length).toBeLessThan(all.length);
+    for (const t of [payments, paymentAllocations, charges, cashMovements, revenueEntries]) {
+      const rows = await withUser(logistics.user.id, (tx) => tx.select().from(t));
+      expect(rows).toHaveLength(0);
+    }
+    // Escrita direta também é negada pelo banco.
+    await expect(withUser(logistics.user.id, (tx) => tx.update(customers).set({ notes: "hack" }).where(eq(customers.id, seed.customers.bar)).returning())).resolves.toHaveLength(0);
+  });
+});
+
+describe("Rota com janelas incompatíveis e endereço incompleto", () => {
+  it("aponta conflitos e endereço pendente", async () => {
+    const day = addDays(today, 5);
+    const far = { ...addr, lat: -23.0, lng: -47.5 };
+    const mk = (a: typeof addr | Record<string, unknown>, ws: string, we: string) =>
+      saveOrder(admin, {
+        customerId: seed.customers.restaurant,
+        orderDate: today,
+        deliveryDate: day,
+        deliveryWindowStart: ws,
+        deliveryWindowEnd: we,
+        deliveryAddress: a,
+        driverId: seed.users.logistics2,
+        items: [{ variantId: seed.variants.pilsen20, modality: "sale", quantity: 1 }],
+      }).then((o) => confirmOrder(admin, o.id, key()));
+    await mk(addr, "08:00", "08:15");
+    await mk(far, "08:00", "08:20");
+    await mk({ street: "", city: "São Paulo" }, "", "");
+    await optimizeRoute(admin, day, seed.users.logistics2, "07:30");
+    const r = await getRoute(admin, day, seed.users.logistics2);
+    expect(r.pendingAddress.length).toBe(1);
+    expect(r.conflicts.length).toBeGreaterThan(0);
+    await expect(getRoute(logistics, day, seed.users.logistics2)).rejects.toBeInstanceOf(ForbiddenError);
+  });
+});
+
+describe("Totais batem entre lista, dashboard e relatório", () => {
+  it("mesma base de datas e status", async () => {
+    const p = { from: addDays(today, -30), to: today };
+    const list = await listOrders(admin, { from: p.from, to: p.to, status: "valid", pageSize: 200 });
+    const dash = await dashboard(admin, p);
+    const rep = await salesReport(admin, { ...p, groupBy: "customer" });
+    const repTotal = (rep as { valueCents: number }[]).reduce((a, r) => a + r.valueCents, 0);
+    expect(list.sums!.due).toBe(dash.sales.valueCents);
+    expect(repTotal).toBe(dash.sales.valueCents);
+    expect(list.total).toBe(dash.sales.count);
+  });
+});
