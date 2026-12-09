@@ -40,6 +40,8 @@ export async function updateSettingsAction(_: Prev, form: FormData) {
         legalName: f.str("legalName"),
         tradeName: f.str("tradeName"),
         document: f.str("document"),
+        registryLookupId: f.opt("registryLookupId"),
+        stateRegistration: f.opt("stateRegistration"),
         address: f.str("address"),
         city: f.str("city"),
         state: f.str("state").toUpperCase(),

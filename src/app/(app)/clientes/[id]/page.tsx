@@ -9,7 +9,9 @@ import { Badge, Card, DL, LinkButton, Money, PageHeader, Stat, StatusBadge, Tabl
 import { requirePageCtx } from "@/server/auth/current";
 import { can } from "@/server/context";
 import { NotFoundError } from "@/server/errors";
-import { customerOptions, getCustomer360 } from "@/server/services/customers";
+import { customerOptions, documentDuplicates, getCustomer360 } from "@/server/services/customers";
+import { formatTaxId } from "@/domain/tax-id";
+import { VERIFICATION_LABEL, type RegistryInfo } from "@/domain/registry";
 import { listProducts } from "@/server/services/products";
 import { listActivePeople } from "@/server/services/users";
 import { completeCrmTaskAction, endPriceAction, mergeCustomersAction } from "../actions";
@@ -34,10 +36,13 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   const c = d.customer;
   const canEdit = can(ctx, "customers.edit");
   const canPrices = can(ctx, "customers.prices");
-  const [prods, people, mergeCandidates] = await Promise.all([
+  const registry = (c.registry ?? null) as RegistryInfo | null;
+  const regAddr = (c.registeredAddress ?? {}) as { street?: string; number?: string; complement?: string; district?: string; city?: string; state?: string; zip?: string };
+  const [prods, people, mergeCandidates, sameDoc] = await Promise.all([
     canPrices ? listProducts(ctx) : Promise.resolve([]),
     canEdit ? listActivePeople(ctx) : Promise.resolve([]),
     canEdit && can(ctx, "customers.merge") ? customerOptions(ctx, "", c.kind as "fixed" | "event") : Promise.resolve([]),
+    c.document && !c.mergedIntoId ? documentDuplicates(ctx, c.id, c.document) : Promise.resolve([]),
   ]);
   const today = todayISO();
   const stage = c.kind === "fixed" ? PARTNERSHIP_STAGES.find((s) => s.key === c.partnershipStage)?.label : FUNNEL_STAGES.find((s) => s.key === c.funnelStage)?.label;
@@ -54,6 +59,8 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             <Badge tone={c.kind === "fixed" ? "blue" : "amber"}>{CUSTOMER_KIND_LABEL[c.kind as "fixed" | "event"]}</Badge>
             {stage ? <Badge>{stage}</Badge> : null}
             {c.commercialStatus === "inactive" ? <Badge tone="red">Inativo</Badge> : null}
+            {registry?.needsReview ? <Badge tone="red">Situação cadastral: {registry.status?.text ?? "revisar"}</Badge> : null}
+            {sameDoc.length ? <Badge tone="amber">Documento repetido em {sameDoc.length} outro(s) cadastro(s)</Badge> : null}
             {c.mergedIntoId ? (
               <Link className="underline" href={`/clientes/${c.mergedIntoId}`}>
                 Mesclado em outro cadastro
@@ -88,10 +95,20 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           <DL
             items={[
               ["Razão social", c.legalName],
-              ["Documento", c.document],
+              ["Documento", c.document ? formatTaxId(c.document) : ""],
+              ["Verificação", registry ? `${VERIFICATION_LABEL[registry.verification]}${registry.lookedUpAt ? ` · consultado em ${formatDateBR(registry.lookedUpAt.slice(0, 10))}` : ""}${registry.dataUpdatedAt ? ` · dados de ${formatDateBR(registry.dataUpdatedAt.slice(0, 10))}` : ""}${registry.stale ? " (cache antigo)" : ""}` : c.document ? "Não consultado" : ""],
+              ...(registry?.source === "cnpja"
+                ? ([
+                    ["Matriz/filial", registry.head === true ? "Matriz" : registry.head === false ? "Filial" : "Não informado"],
+                    ["Situação", `${registry.status?.text ?? "Não informado"}${registry.statusDate ? ` desde ${formatDateBR(registry.statusDate)}` : ""}`],
+                    ["CNAE principal", registry.mainActivity ? `${registry.mainActivity.id} — ${registry.mainActivity.text ?? ""}` : "Não informado"],
+                    ["Inscrição estadual", registry.stateRegistration ?? (registry.fiscal ? "Não informado" : "Não consultado")],
+                  ] as [string, string][])
+                : []),
+              ["Endereço cadastral", regAddr.street ? `${regAddr.street}, ${regAddr.number ?? "s/n"}${regAddr.complement ? ` — ${regAddr.complement}` : ""} · ${regAddr.district ?? ""} · ${regAddr.city ?? ""}/${regAddr.state ?? ""}` : ""],
               ["Telefone", c.phone],
               ["E-mail", c.email],
-              ["Endereço", addr?.street ? `${addr.street}, ${addr.number ?? "s/n"}${addr.complement ? ` — ${addr.complement}` : ""} · ${addr.district ?? ""} · ${addr.city ?? ""}/${addr.state ?? ""}` : <Badge tone="amber">Endereço pendente</Badge>],
+              ["Endereço de entrega", addr?.street ? `${addr.street}, ${addr.number ?? "s/n"}${addr.complement ? ` — ${addr.complement}` : ""} · ${addr.district ?? ""} · ${addr.city ?? ""}/${addr.state ?? ""}` : <Badge tone="amber">Endereço pendente</Badge>],
               ["Contatos", contacts.map((k) => `${k.name}${k.role ? ` (${k.role})` : ""}${k.phone ? ` ${k.phone}` : ""}`).join("; ")],
               ["Atendimento", c.serviceHours],
               ["Dias de rota", ((c.routeDays as number[] | null) ?? []).map((n) => WEEKDAY_SHORT[n]).join(", ")],

@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { Card, PageHeader } from "@/components/ui";
 import { requirePageCtx } from "@/server/auth/current";
+import { can } from "@/server/context";
 import { getCustomer360 } from "@/server/services/customers";
 import { listActivePeople } from "@/server/services/users";
 import { CustomerForm } from "../../customer-form";
@@ -18,7 +19,7 @@ export default async function EditCustomer({ params }: { params: Promise<{ id: s
     <>
       <PageHeader title={`Editar ${d.customer.name}`} />
       <Card>
-        <CustomerForm c={d.customer as never} people={people} />
+        <CustomerForm c={d.customer as never} people={people} cnpjPerms={{ lookup: can(ctx, "customers.registry_lookup"), paid: can(ctx, "customers.registry_paid"), updateExisting: can(ctx, "customers.edit") }} />
       </Card>
     </>
   );

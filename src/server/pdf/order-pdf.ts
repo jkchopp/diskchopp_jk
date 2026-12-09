@@ -3,6 +3,7 @@ import PDFDocument from "pdfkit";
 import { asc, eq } from "drizzle-orm";
 import { formatDateBR, formatDateTimeBR } from "@/domain/dates";
 import { formatBRL, formatPerLiter } from "@/domain/money";
+import { formatTaxId } from "@/domain/tax-id";
 import { canAny, type Ctx } from "../context";
 import { withUser } from "../db/client";
 import { customers, orderEquipment, orderItems, orderServices, orders, products, technicalServices, equipment as equipmentT, type Address } from "../db/schema";
@@ -39,7 +40,9 @@ export async function renderOrderPdf(ctx: Ctx, orderId: string): Promise<OrderPd
   const data = await withUser(ctx.user.id, async (tx) => {
     const [o] = await tx.select().from(orders).where(eq(orders.id, orderId));
     if (!o) throw new NotFoundError("Pedido não encontrado ou fora do seu escopo");
-    const [cust] = await tx.select().from(customers).where(eq(customers.id, o.customerId));
+    const [live] = await tx.select().from(customers).where(eq(customers.id, o.customerId));
+    // Pedido confirmado: usa o retrato da confirmação (PDF histórico não muda).
+    const cust = o.customerSnapshot ?? (live ? { name: live.name, legalName: live.legalName, document: live.document, phone: live.phone } : null);
     const items = await tx
       .select({ i: orderItems, brand: products.brand, name: products.name })
       .from(orderItems)
@@ -107,7 +110,7 @@ export async function renderOrderPdf(ctx: Ctx, orderId: string): Promise<OrderPd
   doc.font("Helvetica-Bold").fontSize(18).fillColor(amber);
   t(settings.tradeName, { x: hx, y: 40 });
   doc.font("Helvetica").fontSize(8.5).fillColor("#374151");
-  t([settings.legalName, settings.document ? `CNPJ ${settings.document}` : ""].filter(Boolean).join(" — "), { x: hx });
+  t([settings.legalName, settings.document ? `CNPJ ${formatTaxId(settings.document)}` : ""].filter(Boolean).join(" — "), { x: hx });
   t([settings.address, [settings.city, settings.state].filter(Boolean).join("/"), settings.phone, settings.email].filter(Boolean).join(" · "), { x: hx, width: W - (hx - 40) - 140 });
   doc.font("Helvetica-Bold").fontSize(13).fillColor("#111827");
   t(`PEDIDO Nº ${o.number}`, { x: 40, y: 40, width: W, align: "right" });
@@ -120,7 +123,8 @@ export async function renderOrderPdf(ctx: Ctx, orderId: string): Promise<OrderPd
 
   h("Cliente");
   kv("Nome", cust?.name);
-  kv("Documento", cust?.document);
+  if (cust?.legalName && cust.legalName !== cust.name) kv("Razão social", cust.legalName);
+  kv("Documento", cust?.document ? formatTaxId(cust.document) : "");
   kv("Telefone", cust?.phone);
   kv("Data do pedido", formatDateBR(o.orderDate));
 

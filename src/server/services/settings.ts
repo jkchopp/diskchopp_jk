@@ -1,4 +1,7 @@
 import { asc, eq } from "drizzle-orm";
+import { checkTaxId, cleanTaxId } from "@/domain/tax-id";
+import type { RegistryInfo } from "@/domain/registry";
+import { registryFromLookup } from "./cnpj";
 import { z } from "zod";
 import { ALL_PERMISSIONS, isPermission } from "@/domain/permissions";
 import { audit } from "../audit";
@@ -34,6 +37,9 @@ const settingsSchema = z.object({
   legalName: zText(200).min(2, "Informe a razão social"),
   tradeName: zText(120).min(2, "Informe o nome fantasia"),
   document: zText(30),
+  /** Consulta de CNPJ confirmada pelo administrador (dados lidos do servidor). */
+  registryLookupId: z.string().uuid().nullish(),
+  stateRegistration: zText(30).nullish(),
   address: zText(300),
   city: zText(100),
   state: zText(2),
@@ -79,13 +85,21 @@ export type SettingsInput = z.infer<typeof settingsSchema>;
 
 export async function updateSettings(ctx: Ctx, input: unknown) {
   requirePerm(ctx, "settings.edit");
-  const data = parseInput(settingsSchema, input);
+  const { registryLookupId, stateRegistration, ...data } = parseInput(settingsSchema, input);
   if (data.logoData) validateLogoDataUrl(data.logoData);
+  data.document = cleanTaxId(data.document);
   return withUser(ctx.user.id, async (tx) => {
     const before = await loadSettings(tx);
+    let registry: RegistryInfo | null | undefined;
+    if (data.document && data.document !== before.document) {
+      const c = checkTaxId(data.document, "cnpj");
+      if (!c.ok) throw new ValidationError(c.message, { document: c.message });
+    }
+    if (registryLookupId) registry = (await registryFromLookup(tx, ctx, registryLookupId, data.document, stateRegistration)).info;
+    else if (data.document !== before.document) registry = data.document ? { source: "manual", verification: "check_digit" } : null;
     await tx
       .update(companySettings)
-      .set({ ...data, logoData: data.logoData === undefined ? before.logoData : data.logoData, updatedAt: new Date(), updatedBy: ctx.user.id })
+      .set({ ...data, ...(registry !== undefined ? { registry } : {}), logoData: data.logoData === undefined ? before.logoData : data.logoData, updatedAt: new Date(), updatedBy: ctx.user.id })
       .where(eq(companySettings.id, 1));
     await audit(tx, ctx, {
       action: "settings.update",
@@ -95,6 +109,7 @@ export async function updateSettings(ctx: Ctx, input: unknown) {
         minMarginBps: [before.minMarginBps, data.minMarginBps],
         creditPolicyChanged: JSON.stringify(before.creditPolicy) !== JSON.stringify(data.creditPolicy),
         pixKeyChanged: before.pixKey !== data.pixKey,
+        registryLookupId: registryLookupId ?? null,
       },
     });
   });

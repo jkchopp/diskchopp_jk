@@ -728,7 +728,12 @@ export async function confirmOrder(ctx: Ctx, orderId: string, idempotencyKey?: s
         competenceDate: o.orderDate,
         createdBy: ctx.user.id,
       });
-      await tx.update(orders).set({ status: "confirmed", confirmedAt: new Date(), confirmedBy: ctx.user.id, version: o.version + 1, updatedAt: new Date() }).where(eq(orders.id, orderId));
+      // Retrato do cliente: PDF e histórico não mudam com atualizações cadastrais posteriores.
+      const [c] = await tx.select().from(customers).where(eq(customers.id, o.customerId));
+      const customerSnapshot = c
+        ? { name: c.name, legalName: c.legalName, document: c.document, phone: c.phone, email: c.email, address: c.address as Record<string, unknown>, capturedAt: new Date().toISOString() }
+        : null;
+      await tx.update(orders).set({ status: "confirmed", confirmedAt: new Date(), confirmedBy: ctx.user.id, customerSnapshot, version: o.version + 1, updatedAt: new Date() }).where(eq(orders.id, orderId));
       await syncTasks(tx, orderId, ctx);
       await audit(tx, ctx, { action: "order.confirm", entity: "orders", entityId: orderId, data: { dueTotalCents: o.dueTotalCents, consignedPotentialCents: o.consignedPotentialCents } });
       return { status: "confirmed", already: false };
@@ -1138,7 +1143,14 @@ export async function getOrder(ctx: Ctx, orderId: string) {
         internalNotes: fullView ? o.internalNotes : "",
         totals: totals && !showCosts ? { ...totals, saleCostCents: null, consignedCostCents: null, bonusCostCents: null, saleMarginBps: null, saleMarkupBps: null, saleProfitCents: null } : totals,
       },
-      customer: cust ? { id: cust.id, name: cust.name, kind: cust.kind, phone: cust.phone, document: fullView ? cust.document : "", email: fullView ? cust.email : "", address: cust.address } : null,
+      // Pedidos confirmados mostram o cliente como estava na confirmação.
+      customer: cust
+        ? (() => {
+            const snap = o.customerSnapshot;
+            const src = snap ?? { name: cust.name, legalName: cust.legalName, document: cust.document, phone: cust.phone, email: cust.email, address: cust.address };
+            return { id: cust.id, name: src.name, legalName: src.legalName, kind: cust.kind, phone: src.phone, document: fullView ? src.document : "", email: fullView ? src.email : "", address: src.address, fromSnapshot: !!snap };
+          })()
+        : null,
       driverName: driver?.name ?? null,
       items: items.map(({ i, ...p }) => ({
         ...i,

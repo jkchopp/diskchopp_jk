@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { cnpjModeInfo } from "@/server/services/cnpj";
+import type { RegistryInfo } from "@/domain/registry";
 import { formatDateTimeBR } from "@/domain/dates";
 import { centsToInput } from "@/domain/money";
 import { ConfirmAction } from "@/components/forms";
@@ -51,6 +53,11 @@ async function Company({ ctx }: { ctx: Ctx }) {
   return (
     <SettingsForm
       editable={can(ctx, "settings.edit")}
+      cnpj={{
+        mode: cnpjModeInfo().mode,
+        perms: { lookup: can(ctx, "settings.edit"), paid: can(ctx, "settings.edit") && can(ctx, "customers.registry_paid"), updateExisting: false },
+        canSeeCredit: can(ctx, "users.admin") && can(ctx, "settings.edit"),
+      }}
       s={{
         legalName: s.legalName,
         tradeName: s.tradeName,
@@ -87,6 +94,7 @@ async function Company({ ctx }: { ctx: Ctx }) {
         orderCutoffWeekday: crm.orderCutoffWeekday,
         orderCutoffTime: crm.orderCutoffTime,
         routeWeekday: crm.routeWeekday,
+        registry: (s.registry ?? null) as RegistryInfo | null,
         logoData: s.logoData,
       }}
     />

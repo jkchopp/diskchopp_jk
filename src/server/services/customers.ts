@@ -23,7 +23,10 @@ import {
   users,
 } from "../db/schema";
 import { NotFoundError, ValidationError } from "../errors";
+import { checkTaxId, cleanTaxId } from "@/domain/tax-id";
+import type { RegistryInfo } from "@/domain/registry";
 import { digits, ilikeTerm, pageParams, parseInput, zOptDate, zOptUuid, zText, type Page, q } from "./common";
+import { registryFromLookup } from "./cnpj";
 
 const addressSchema = z.object({
   street: zText(200).optional().default(""),
@@ -42,7 +45,9 @@ export const customerSchema = z.object({
   kind: z.enum(["fixed", "event"]),
   name: zText(160).min(2, "Informe o nome"),
   legalName: zText(200).default(""),
-  document: zText(20).default(""),
+  document: zText(24).default(""),
+  /** PF (CPF) ou PJ (CNPJ). Ponto fixo é sempre PJ quando há documento. */
+  personType: z.enum(["pf", "pj"]).optional(),
   phone: zText(20).default(""),
   email: z.union([z.literal(""), z.string().trim().email("E-mail inválido")]).default(""),
   address: addressSchema.default({ street: "", number: "", complement: "", district: "", city: "", state: "", zip: "" }),
@@ -59,6 +64,12 @@ export const customerSchema = z.object({
   lossReason: zText(300).default(""),
   nextContactDate: zOptDate,
   nextAction: zText(300).default(""),
+  /** Consulta de CNPJ confirmada no formulário (dados lidos do servidor, não do navegador). */
+  registryLookupId: zOptUuid,
+  /** Gravar o endereço da consulta como endereço cadastral (padrão: sim). */
+  applyRegisteredAddress: z.boolean().default(true),
+  /** Inscrição estadual escolhida entre as retornadas pela consulta fiscal. */
+  stateRegistration: zText(30).nullish(),
 });
 
 export type CustomerInput = z.input<typeof customerSchema>;
@@ -84,12 +95,13 @@ export async function listCustomers(ctx: Ctx, f: CustomerFilters): Promise<Page<
     if (f.q) {
       const t = ilikeTerm(f.q);
       const d = digits(f.q);
+      const doc = cleanTaxId(f.q).replace(/[^0-9A-Z]/g, "");
       conds.push(
         or(
           ilike(customers.name, t),
           ilike(customers.legalName, t),
           ilike(customers.email, t),
-          d.length >= 3 ? ilike(customers.document, `%${d}%`) : undefined,
+          doc.length >= 3 ? ilike(customers.document, `%${doc}%`) : undefined,
           d.length >= 3 ? ilike(customers.phone, `%${d}%`) : undefined,
         )!,
       );
@@ -114,7 +126,7 @@ export async function listCustomers(ctx: Ctx, f: CustomerFilters): Promise<Page<
 
 /** Deduplicação assistida por documento ou telefone. */
 export async function findDuplicates(ctx: Ctx, document: string, phone: string, excludeId?: string | null) {
-  const doc = digits(document);
+  const doc = cleanTaxId(document).replace(/[^0-9A-Z]/g, "");
   const ph = digits(phone);
   if (doc.length < 8 && ph.length < 8) return [];
   return withUser(ctx.user.id, (tx) =>
@@ -136,18 +148,30 @@ export async function saveCustomer(ctx: Ctx, input: unknown, opts: { quick?: boo
   if (opts.quick) requireAny(ctx, ["customers.edit", "orders.create"]);
   else requirePerm(ctx, "customers.edit");
   const d = parseInput(customerSchema, input);
+  const { registryLookupId, applyRegisteredAddress, stateRegistration, personType, ...rest } = d;
+  const document = cleanTaxId(d.document);
   const values = {
-    ...d,
+    ...rest,
     id: undefined,
-    document: digits(d.document),
+    document,
     phone: digits(d.phone),
     funnelStage: d.kind === "event" ? (d.funnelStage ?? "new") : null,
     partnershipStage: d.kind === "fixed" ? (d.partnershipStage ?? "active") : null,
     updatedAt: new Date(),
   };
   return withUser(ctx.user.id, async (tx) => {
+    const before = d.id ? (await tx.select().from(customers).where(eq(customers.id, d.id)))[0] : undefined;
+    if (d.id && !before) throw new NotFoundError();
+    // Documento: valida pelo dígito verificador quando informado ou alterado
+    // (cadastros antigos com documento inválido continuam editáveis sem tocá-lo).
+    if (document && document !== before?.document) {
+      const expect = personType === "pf" ? "cpf" : personType === "pj" ? "cnpj" : undefined;
+      const c = checkTaxId(document, expect);
+      if (!c.ok) throw new ValidationError(c.message, { document: c.message });
+    }
+    const reg = await registryValues(tx, ctx, { document, before, registryLookupId, applyRegisteredAddress, stateRegistration });
+    Object.assign(values, reg);
     if (d.id) {
-      const [before] = await tx.select().from(customers).where(eq(customers.id, d.id));
       if (!before) throw new NotFoundError();
       await tx.update(customers).set(values).where(eq(customers.id, d.id));
       if (before.funnelStage !== values.funnelStage || before.partnershipStage !== values.partnershipStage) {
@@ -158,13 +182,60 @@ export async function saveCustomer(ctx: Ctx, input: unknown, opts: { quick?: boo
           summary: `Etapa alterada: ${before.funnelStage ?? before.partnershipStage ?? "—"} → ${values.funnelStage ?? values.partnershipStage}`,
         });
       }
-      await audit(tx, ctx, { action: "customer.update", entity: "customers", entityId: d.id });
+      await audit(tx, ctx, { action: "customer.update", entity: "customers", entityId: d.id, data: registryLookupId ? { registryLookupId } : null });
       return d.id;
     }
     const [row] = await tx.insert(customers).values({ ...values, createdBy: ctx.user.id }).returning({ id: customers.id });
-    await audit(tx, ctx, { action: opts.quick ? "customer.quick_create" : "customer.create", entity: "customers", entityId: row.id });
+    await audit(tx, ctx, { action: opts.quick ? "customer.quick_create" : "customer.create", entity: "customers", entityId: row.id, data: registryLookupId ? { registryLookupId } : null });
     return row.id;
   });
+}
+
+type CustomerRow = typeof customers.$inferSelect;
+
+/**
+ * Endereço cadastral e metadados de consulta. Regra JK: o endereço da CNPJá vai
+ * para o endereço cadastral; o endereço de entrega (`address`) só muda pelo
+ * formulário (ação explícita "usar também como entrega"). Valores vazios da
+ * consulta nunca apagam dados existentes.
+ */
+async function registryValues(
+  tx: Parameters<Parameters<typeof withUser>[1]>[0],
+  ctx: Ctx,
+  o: { document: string; before?: CustomerRow; registryLookupId: string | null; applyRegisteredAddress: boolean; stateRegistration?: string | null },
+): Promise<{ registry?: RegistryInfo | null; registeredAddress?: CustomerRow["registeredAddress"] }> {
+  if (o.registryLookupId) {
+    requireAny(ctx, ["customers.registry_lookup"]);
+    const { info, data } = await registryFromLookup(tx, ctx, o.registryLookupId, o.document, o.stateRegistration);
+    const out: { registry: RegistryInfo; registeredAddress?: CustomerRow["registeredAddress"] } = { registry: info };
+    if (o.applyRegisteredAddress) {
+      const cur = { ...((o.before?.registeredAddress ?? {}) as Record<string, unknown>) };
+      const a = data.address;
+      for (const [k, v] of Object.entries({ street: a.street, number: a.number, complement: a.complement, district: a.district, city: a.city, state: a.state, zip: a.zip })) {
+        if (v) cur[k] = v;
+      }
+      out.registeredAddress = cur;
+    }
+    return out;
+  }
+  if (o.before && o.before.document === o.document) return {}; // documento inalterado: mantém metadados
+  if (!o.document) return { registry: null };
+  const kind = checkTaxId(o.document);
+  return kind.ok && kind.kind === "cnpj" ? { registry: { source: "manual", verification: "check_digit" } } : { registry: null };
+}
+
+/** Outros cadastros ativos com o mesmo documento normalizado (sinalização; não altera vínculos). */
+export async function documentDuplicates(ctx: Ctx, customerId: string, document: string) {
+  requireAny(ctx, ["customers.view", "orders.view"]);
+  const doc = cleanTaxId(document);
+  if (!doc) return [];
+  return withUser(ctx.user.id, (tx) =>
+    tx
+      .select({ id: customers.id, name: customers.name })
+      .from(customers)
+      .where(and(eq(customers.document, doc), ne(customers.id, customerId), isNull(customers.mergedIntoId)))
+      .limit(5),
+  );
 }
 
 /** Mescla `sourceId` em `targetId` após confirmação; preserva histórico. */
@@ -502,4 +573,45 @@ export async function paymentsByCustomer(ctx: Ctx, customerId: string) {
       .groupBy(charges.id)
       .orderBy(desc(charges.createdAt)),
   );
+}
+
+const registryUpdateSchema = z.object({
+  customerId: z.string().uuid(),
+  lookupId: z.string().uuid(),
+  /** Somente campos cadastrais escolhidos no comparativo; nunca vazios. */
+  fields: z
+    .object({ legalName: zText(200).optional(), name: zText(160).optional(), phone: zText(20).optional(), email: z.string().trim().email().optional() })
+    .default({}),
+  applyRegisteredAddress: z.boolean().default(true),
+  /** Ação explícita: usar o endereço cadastral também como entrega. */
+  useAsDelivery: z.boolean().default(false),
+  stateRegistration: zText(30).nullish(),
+});
+
+/**
+ * Atualização cadastral de um cliente existente a partir de uma consulta de CNPJ.
+ * Não toca dados operacionais (endereço de evento/entrega salvo a menos que
+ * pedido explicitamente, contatos, preços negociados, condições, observações do CRM)
+ * nem pedidos/PDFs históricos (que usam o retrato da confirmação).
+ */
+export async function updateCustomerRegistry(ctx: Ctx, input: unknown) {
+  requirePerm(ctx, "customers.edit");
+  requirePerm(ctx, "customers.registry_lookup");
+  const d = parseInput(registryUpdateSchema, input);
+  return withUser(ctx.user.id, async (tx) => {
+    const [c] = await tx.select().from(customers).where(eq(customers.id, d.customerId)).for("update");
+    if (!c) throw new NotFoundError("Cliente não encontrado");
+    const { info, data } = await registryFromLookup(tx, ctx, d.lookupId, c.document, d.stateRegistration);
+    const set: Partial<typeof customers.$inferInsert> = { registry: info, updatedAt: new Date() };
+    for (const [k, v] of Object.entries(d.fields)) {
+      if (typeof v === "string" && v.trim()) (set as Record<string, unknown>)[k] = k === "phone" ? digits(v) : v.trim();
+    }
+    const a = data.address;
+    const nonEmpty = Object.fromEntries(Object.entries({ street: a.street, number: a.number, complement: a.complement, district: a.district, city: a.city, state: a.state, zip: a.zip }).filter(([, v]) => !!v));
+    if (d.applyRegisteredAddress) set.registeredAddress = { ...(c.registeredAddress as Record<string, unknown>), ...nonEmpty };
+    if (d.useAsDelivery && Object.keys(nonEmpty).length) set.address = { ...(c.address as Record<string, unknown>), ...nonEmpty, lat: null, lng: null };
+    await tx.update(customers).set(set).where(eq(customers.id, c.id));
+    await audit(tx, ctx, { action: "customer.registry_update", entity: "customers", entityId: c.id, data: { lookupId: d.lookupId, fields: Object.keys(d.fields), registeredAddress: d.applyRegisteredAddress, useAsDelivery: d.useAsDelivery } });
+    return { id: c.id };
+  });
 }

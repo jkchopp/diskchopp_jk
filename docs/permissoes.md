@@ -32,6 +32,8 @@ Os perfis padrão abaixo podem ser alterados em **Configurações → Perfis**. 
 | `customers.edit` | Criar/editar clientes e CRM | ✔ | ✔ |  |  |  |
 | `customers.prices` | Editar preços negociados | ✔ | ✔ |  |  |  |
 | `customers.merge` | Mesclar clientes duplicados | ✔ |  |  |  |  |
+| `customers.registry_lookup` | Consultar CNPJ na base externa (CNPJá) | ✔ | ✔ |  |  |  |
+| `customers.registry_paid` | Consultas de CNPJ com custo extra (dados fiscais e atualização online) | ✔ |  |  |  |  |
 | `products.view` | Ver produtos | ✔ | ✔ | ✔ | ✔ |  |
 | `products.edit` | Criar/editar produtos e preços padrão | ✔ |  |  |  |  |
 | `services.view` | Ver serviços técnicos | ✔ | ✔ |  |  | ✔ |

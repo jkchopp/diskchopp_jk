@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { formatTaxId } from "@/domain/tax-id";
 import Link from "next/link";
 import { formatDateBR, todayISO } from "@/domain/dates";
 import { FUNNEL_STAGES, PARTNERSHIP_STAGES } from "@/domain/labels";
@@ -111,7 +112,10 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
                   </Link>
                   {c.commercialStatus !== "active" ? <div className="text-xs text-stone-500">{c.commercialStatus === "inactive" ? "Inativo" : "Prospecção"}</div> : null}
                 </Td>
-                <Td>{c.phone}</Td>
+                <Td>
+                  {c.phone}
+                  {c.document ? <div className="text-xs text-stone-500">{formatTaxId(c.document)}</div> : null}
+                </Td>
                 <Td>{stages.find((s) => s.key === (c.partnershipStage ?? c.funnelStage))?.label ?? "—"}</Td>
                 <Td>{c.ownerName ?? "—"}</Td>
                 <Td>

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { formatTaxId } from "@/domain/tax-id";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatDateBR, formatDateTimeBR } from "@/domain/dates";
@@ -107,6 +108,7 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
             <DL
               items={[
                 ["Cliente", d.customer ? (full ? <Link href={`/clientes/${d.customer.id}`} className="text-brand-800 underline dark:text-brand-200">{d.customer.name}</Link> : d.customer.name) : "—"],
+                ...(full && d.customer?.document ? ([["Documento", `${formatTaxId(d.customer.document)}${d.customer.fromSnapshot ? " (na confirmação)" : ""}`]] as [string, string][]) : []),
                 ["Telefone", d.customer?.phone],
                 ["Data do pedido", formatDateBR(o.orderDate)],
                 ["Evento", o.eventDate ? `${formatDateBR(o.eventDate)} ${o.eventStart ?? ""}${o.eventEnd ? `–${o.eventEnd}` : ""}` : null],

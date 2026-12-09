@@ -6,6 +6,7 @@
  * Valores monetários: inteiros em centavos (*_cents). Preço por litro: inteiro E4.
  */
 import { sql } from "drizzle-orm";
+import type { CustomerSnapshot, RegistryInfo } from "@/domain/registry";
 import {
   bigserial,
   boolean,
@@ -72,6 +73,7 @@ export const companySettings = app.table("company_settings", {
   crmPrefs: jsonb("crm_prefs").notNull(),
   containersEnabled: boolean("containers_enabled").notNull().default(true),
   allowNegativeStock: boolean("allow_negative_stock").notNull().default(true),
+  registry: jsonb("registry").$type<RegistryInfo>(),
   updatedAt: updatedAt(),
   updatedBy: uuid("updated_by"),
 });
@@ -213,6 +215,9 @@ export const customers = app.table(
     phone: text("phone").notNull().default(""),
     email: text("email").notNull().default(""),
     address: jsonb("address").$type<Address>().notNull().default({}),
+    /** Endereço cadastral (Receita/CNPJá). O endereço operacional/entrega fica em `address`. */
+    registeredAddress: jsonb("registered_address").$type<Address>().notNull().default({}),
+    registry: jsonb("registry").$type<RegistryInfo>(),
     contacts: jsonb("contacts").$type<{ name: string; role?: string; phone?: string }[]>().notNull().default([]),
     serviceHours: text("service_hours").notNull().default(""),
     routeDays: integer("route_days").array().notNull().default(sql`'{}'::int[]`),
@@ -439,6 +444,8 @@ export const orders = app.table(
     eventEnd: text("event_end"),
     eventLocation: text("event_location").notNull().default(""),
     deliveryAddress: jsonb("delivery_address").$type<Address>().notNull().default({}),
+    /** Dados do cliente congelados na confirmação (PDF/histórico não mudam com atualizações cadastrais). */
+    customerSnapshot: jsonb("customer_snapshot").$type<CustomerSnapshot>(),
     deliveryDate: date("delivery_date"),
     deliveryWindowStart: text("delivery_window_start"),
     deliveryWindowEnd: text("delivery_window_end"),
@@ -944,4 +951,25 @@ export const agendaTasks = app.table(
     index("agenda_assigned_idx").on(t.assignedTo),
     index("agenda_order_idx").on(t.orderId),
   ],
+);
+
+// ───────────────────────── Consultas de CNPJ ─────────────────────────
+
+/** Consultas à CNPJá: só o resultado mapeado (nunca resposta bruta nem chave). */
+export const cnpjLookups = app.table(
+  "cnpj_lookups",
+  {
+    id: id(),
+    userId: uuid("user_id").references(() => users.id),
+    taxId: text("tax_id").notNull(),
+    mode: text("mode").notNull(),
+    purpose: text("purpose").notNull().default("basic"), // basic | fiscal | online
+    outcome: text("outcome").notNull(), // found | not_found | error | reused
+    result: jsonb("result").$type<import("@/domain/registry").RegistryData>(),
+    dataUpdatedAt: ts("data_updated_at"),
+    stale: boolean("stale").notNull().default(false),
+    cost: integer("cost"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("cnpj_lookups_tax_idx").on(t.taxId, t.createdAt), index("cnpj_lookups_user_idx").on(t.userId, t.createdAt)],
 );

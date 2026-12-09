@@ -10,6 +10,10 @@ import { addDays, todayISO } from "@/domain/dates";
 import { MODALITY_LABEL } from "@/domain/labels";
 import { Alert, Badge, btnCls, cx, inputCls, Money } from "@/components/ui";
 import { CopyButton } from "@/components/forms";
+import { CnpjLookup, RegistryDiffPanel, RegistrySummary, StateRegistrationPicker, TaxIdInput, type CnpjPermissions, type ExistingCustomer, type LookupResult } from "@/components/cnpj-lookup";
+import { fillEmptyFields } from "@/domain/registry";
+import { checkTaxId, cleanTaxId, formatTaxId } from "@/domain/tax-id";
+import { updateCustomerRegistryAction } from "@/app/_lib/cnpj-actions";
 import {
   availabilityAction,
   customerSearchAction,
@@ -56,6 +60,7 @@ export interface FormOptions {
   canViewCosts: boolean;
   canManualPrice: boolean;
   canBelowMargin: boolean;
+  cnpjPerms: CnpjPermissions;
 }
 interface Item {
   id?: string | null;
@@ -301,7 +306,7 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
       <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
         <div className="min-w-0 space-y-4" role="tabpanel">
           {tab === "dados" ? (
-            <MainTab o={o} set={set} customer={customer} setCustomer={setCustomer} people={options.people} fe={fe} lockCustomer={Boolean(o.id) && locked !== "none"} />
+            <MainTab o={o} set={set} customer={customer} setCustomer={setCustomer} people={options.people} fe={fe} lockCustomer={Boolean(o.id) && locked !== "none"} cnpjPerms={options.cnpjPerms} />
           ) : null}
 
           {tab === "produtos" ? (
@@ -762,6 +767,7 @@ function MainTab({
   people,
   fe,
   lockCustomer,
+  cnpjPerms,
 }: {
   o: OrderState;
   set: <K extends keyof OrderState>(k: K, v: OrderState[K]) => void;
@@ -770,6 +776,7 @@ function MainTab({
   people: { id: string; name: string }[];
   fe: Record<string, string>;
   lockCustomer: boolean;
+  cnpjPerms: CnpjPermissions;
 }) {
   const a = o.deliveryAddress ?? {};
   const setA = (k: keyof Address, v: string | number | null) => set("deliveryAddress", { ...a, [k]: v });
@@ -789,6 +796,7 @@ function MainTab({
               <div className="font-medium">{customer.name}</div>
               <div className="text-xs text-stone-500">
                 {customer.kind === "fixed" ? "Ponto fixo" : "Eventual"} · {customer.phone || "sem telefone"}
+                {customer.document ? ` · ${formatTaxId(customer.document)}` : ""}
               </div>
             </div>
             {!lockCustomer ? (
@@ -798,7 +806,7 @@ function MainTab({
             ) : null}
           </div>
         ) : (
-          <CustomerPicker onPick={pick} />
+          <CustomerPicker onPick={pick} cnpjPerms={cnpjPerms} />
         )}
         {fe.customerId ? <p className="mt-1 text-xs text-red-700">{fe.customerId}</p> : null}
       </div>
@@ -914,14 +922,10 @@ function MainTab({
   );
 }
 
-function CustomerPicker({ onPick }: { onPick: (c: Customer) => void }) {
+function CustomerPicker({ onPick, cnpjPerms }: { onPick: (c: Customer) => void; cnpjPerms: CnpjPermissions }) {
   const [q, setQ] = useState("");
   const [list, setList] = useState<Customer[]>([]);
   const [creating, setCreating] = useState(false);
-  const [draft, setDraft] = useState({ kind: "event", name: "", phone: "", document: "", email: "" });
-  const [dups, setDups] = useState<{ id: string; name: string; kind: string; document: string; phone: string }[] | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [pending, start] = useTransition();
   useEffect(() => {
     const t = setTimeout(() => {
       customerSearchAction(q).then((r) => r.ok && setList(r.data as Customer[]));
@@ -929,89 +933,11 @@ function CustomerPicker({ onPick }: { onPick: (c: Customer) => void }) {
     return () => clearTimeout(t);
   }, [q]);
 
-  if (creating) {
-    return (
-      <div className="space-y-2">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          <div>
-            <Lbl>Tipo</Lbl>
-            <select className={inputCls} value={draft.kind} onChange={(e) => setDraft({ ...draft, kind: e.target.value })}>
-              <option value="event">Eventual</option>
-              <option value="fixed">Ponto fixo</option>
-            </select>
-          </div>
-          <div className="sm:col-span-2">
-            <Lbl>Nome</Lbl>
-            <input className={inputCls} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
-          </div>
-          <div>
-            <Lbl>Telefone</Lbl>
-            <input inputMode="tel" className={inputCls} value={draft.phone} onChange={(e) => setDraft({ ...draft, phone: e.target.value })} />
-          </div>
-          <div>
-            <Lbl>CPF/CNPJ</Lbl>
-            <input className={inputCls} value={draft.document} onChange={(e) => setDraft({ ...draft, document: e.target.value })} />
-          </div>
-          <div>
-            <Lbl>E-mail</Lbl>
-            <input type="email" className={inputCls} value={draft.email} onChange={(e) => setDraft({ ...draft, email: e.target.value })} />
-          </div>
-        </div>
-        {err ? <Alert tone="red">{err}</Alert> : null}
-        {dups && dups.length ? (
-          <Alert>
-            <p className="font-medium">Possível cadastro duplicado (mesmo documento ou telefone):</p>
-            <ul className="mt-1 space-y-1">
-              {dups.map((d) => (
-                <li key={d.id} className="flex items-center justify-between gap-2">
-                  <span>
-                    {d.name} · {d.phone || d.document}
-                  </span>
-                  <button type="button" className={btnCls("secondary")} onClick={() => onPick({ ...d, address: {} })}>
-                    Usar este cadastro
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <p className="mt-1 text-xs">Mesclar cadastros é feito em Clientes, com confirmação.</p>
-          </Alert>
-        ) : null}
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            disabled={pending}
-            className={btnCls("primary")}
-            onClick={() =>
-              start(async () => {
-                setErr(null);
-                if (dups === null) {
-                  const r = await duplicateCheckAction(draft.document, draft.phone);
-                  if (r.ok && r.data.length) {
-                    setDups(r.data);
-                    return;
-                  }
-                }
-                const r = await quickCustomerAction(draft);
-                if (r.ok) {
-                  const newId = r.data as unknown as string;
-                  onPick({ id: newId, name: draft.name, kind: draft.kind, phone: draft.phone, document: draft.document, address: {} });
-                } else setErr(r.error);
-              })
-            }
-          >
-            {dups?.length ? "Criar mesmo assim" : "Criar cliente"}
-          </button>
-          <button type="button" className={btnCls("ghost")} onClick={() => setCreating(false)}>
-            Cancelar
-          </button>
-        </div>
-      </div>
-    );
-  }
+  if (creating) return <QuickCustomer onPick={onPick} onCancel={() => setCreating(false)} cnpjPerms={cnpjPerms} />;
   return (
     <div className="space-y-2">
       <div className="flex gap-2">
-        <input className={inputCls} placeholder="Buscar por nome ou telefone" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar cliente" />
+        <input className={inputCls} placeholder="Buscar por nome, telefone ou documento" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar cliente" />
         <button type="button" className={btnCls("secondary", "whitespace-nowrap")} onClick={() => setCreating(true)}>
           Novo cliente
         </button>
@@ -1026,6 +952,296 @@ function CustomerPicker({ onPick }: { onPick: (c: Customer) => void }) {
         ))}
         {!list.length ? <li className="px-3 py-2 text-sm text-stone-500">Nenhum cliente encontrado.</li> : null}
       </ul>
+    </div>
+  );
+}
+
+type QuickDraft = { kind: string; personType: "pf" | "pj"; name: string; legalName: string; phone: string; document: string; email: string; address: Address };
+
+/** Cadastro rápido de cliente no pedido, com consulta de CNPJ e reaproveitamento de cadastro existente. */
+function QuickCustomer({ onPick, onCancel, cnpjPerms }: { onPick: (c: Customer) => void; onCancel: () => void; cnpjPerms: CnpjPermissions }) {
+  const [draft, setDraft] = useState<QuickDraft>({ kind: "event", personType: "pf", name: "", legalName: "", phone: "", document: "", email: "", address: {} });
+  const [dups, setDups] = useState<{ id: string; name: string; kind: string; document: string; phone: string }[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [fieldErr, setFieldErr] = useState<Record<string, string>>({});
+  const [lookup, setLookup] = useState<LookupResult | null>(null);
+  const [target, setTarget] = useState<ExistingCustomer | null>(null);
+  const [applyRegistered, setApplyRegistered] = useState(true);
+  const [useAsDelivery, setUseAsDelivery] = useState(false);
+  const [ie, setIe] = useState("");
+  const [pending, start] = useTransition();
+  const isPj = draft.personType === "pj";
+  const up = (patch: Partial<QuickDraft>) => {
+    setDraft((d) => ({ ...d, ...patch }));
+    if ("document" in patch || "phone" in patch) setDups(null);
+  };
+  const reset = () => {
+    setLookup(null);
+    setTarget(null);
+    setUseAsDelivery(false);
+    setIe("");
+  };
+
+  const registryAddress = (): Address => {
+    if (!lookup) return {};
+    const ra = lookup.data.address;
+    const out: Address = {};
+    for (const k of ["street", "number", "complement", "district", "city", "state", "zip"] as const) if (ra[k]) out[k] = ra[k]!;
+    return out;
+  };
+
+  // Atualização cadastral de um cliente já existente (fluxo "Atualizar dados cadastrais").
+  if (target && lookup) {
+    const cur = { legalName: target.legalName, name: target.name, phone: target.phone, email: target.email };
+    return (
+      <UpdateExisting
+        target={target}
+        lookup={lookup}
+        current={cur}
+        onDone={(c) => onPick(c)}
+        onCancel={() => {
+          setTarget(null);
+          setLookup(null);
+        }}
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <div>
+          <Lbl htmlFor="quick-kind">Tipo</Lbl>
+          <select id="quick-kind" className={inputCls} value={draft.kind} onChange={(e) => up({ kind: e.target.value })}>
+            <option value="event">Eventual</option>
+            <option value="fixed">Ponto fixo</option>
+          </select>
+        </div>
+        <div>
+          <Lbl htmlFor="quick-person">Pessoa</Lbl>
+          <select
+            id="quick-person"
+            className={inputCls}
+            value={draft.personType}
+            onChange={(e) => {
+              up({ personType: e.target.value as "pf" | "pj", document: "" });
+              reset();
+            }}
+          >
+            <option value="pf">Física (CPF)</option>
+            <option value="pj">Jurídica (CNPJ)</option>
+          </select>
+        </div>
+        <TaxIdInput value={draft.document} onChange={(v) => up({ document: v })} kind={isPj ? "cnpj" : "cpf"} id="quick-document" error={fieldErr.document} />
+        {isPj ? (
+          <div className="col-span-2 sm:col-span-3">
+            <CnpjLookup
+              taxId={draft.document}
+              perms={cnpjPerms}
+              onReset={reset}
+              onUseExisting={(c) => onPick({ id: c.id, name: c.name, kind: c.kind, phone: c.phone, document: c.document, address: c.address })}
+              onUpdateExisting={() => setTarget(null) /* o alvo chega junto do resultado, em onResult */}
+              onResult={(r, t) => {
+                setLookup(r);
+                if (t) {
+                  setTarget(t);
+                  return;
+                }
+                setDraft((d) => fillEmptyFields(d, r.data));
+              }}
+            />
+          </div>
+        ) : null}
+        <div className="sm:col-span-2">
+          <Lbl htmlFor="quick-name">{isPj ? "Nome fantasia / como é conhecido" : "Nome"}</Lbl>
+          <input id="quick-name" className={inputCls} value={draft.name} onChange={(e) => up({ name: e.target.value })} />
+        </div>
+        {isPj ? (
+          <div>
+            <Lbl htmlFor="quick-legal">Razão social</Lbl>
+            <input id="quick-legal" className={inputCls} value={draft.legalName} onChange={(e) => up({ legalName: e.target.value })} />
+          </div>
+        ) : null}
+        <div>
+          <Lbl htmlFor="quick-phone">Telefone</Lbl>
+          <input id="quick-phone" inputMode="tel" className={inputCls} value={draft.phone} onChange={(e) => up({ phone: e.target.value })} />
+        </div>
+        <div>
+          <Lbl htmlFor="quick-email">E-mail</Lbl>
+          <input id="quick-email" type="email" className={inputCls} value={draft.email} onChange={(e) => up({ email: e.target.value })} />
+        </div>
+      </div>
+
+      {lookup && isPj ? (
+        <div className="space-y-2">
+          <RegistrySummary r={lookup} />
+          <RegistryDiffPanel
+            key={lookup.lookupId}
+            current={{ legalName: draft.legalName, name: draft.name, phone: draft.phone, email: draft.email }}
+            data={lookup.data}
+            fields={["legalName", "name", "phone", "email"]}
+            onApply={(v) => setDraft((d) => ({ ...d, ...v }))}
+          />
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" className="accent-brand-700" checked={applyRegistered} onChange={(e) => setApplyRegistered(e.target.checked)} />
+            Gravar o endereço da consulta como endereço cadastral
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="accent-brand-700"
+              checked={useAsDelivery}
+              onChange={(e) => {
+                setUseAsDelivery(e.target.checked);
+                up({ address: e.target.checked ? registryAddress() : {} });
+              }}
+            />
+            Usar também como endereço de entrega
+          </label>
+          {lookup.purpose === "fiscal" ? <StateRegistrationPicker data={lookup.data} value={ie} onChange={setIe} /> : null}
+        </div>
+      ) : null}
+
+      {err ? <Alert tone="red">{err}</Alert> : null}
+      {dups && dups.length ? (
+        <Alert>
+          <p className="font-medium">Possível cadastro duplicado (mesmo documento ou telefone):</p>
+          <ul className="mt-1 space-y-1">
+            {dups.map((d) => (
+              <li key={d.id} className="flex items-center justify-between gap-2">
+                <span>
+                  {d.name} · {d.phone || formatTaxId(d.document)}
+                </span>
+                <button type="button" className={btnCls("secondary")} onClick={() => onPick({ ...d, address: {} })}>
+                  Usar cliente cadastrado
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1 text-xs">Mesclar cadastros é feito em Clientes, com confirmação.</p>
+        </Alert>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={pending}
+          className={btnCls("primary")}
+          onClick={() =>
+            start(async () => {
+              setErr(null);
+              setFieldErr({});
+              if (draft.document) {
+                const c = checkTaxId(draft.document, isPj ? "cnpj" : "cpf");
+                if (!c.ok) {
+                  setFieldErr({ document: c.message });
+                  return;
+                }
+              }
+              const document = cleanTaxId(draft.document);
+              if (dups === null) {
+                const r = await duplicateCheckAction(document, draft.phone);
+                if (r.ok && r.data.length) {
+                  setDups(r.data);
+                  return;
+                }
+              }
+              const payload = {
+                kind: draft.kind,
+                personType: draft.personType,
+                name: draft.name,
+                legalName: isPj ? draft.legalName : "",
+                phone: draft.phone,
+                document,
+                email: draft.email,
+                address: draft.address,
+                registryLookupId: isPj && lookup && cleanTaxId(lookup.data.taxId) === document ? lookup.lookupId : null,
+                applyRegisteredAddress: applyRegistered,
+                stateRegistration: ie || null,
+              };
+              const r = await quickCustomerAction(payload);
+              if (r.ok) {
+                const newId = r.data as unknown as string;
+                onPick({ id: newId, name: draft.name, kind: draft.kind, phone: draft.phone, document, address: draft.address });
+              } else {
+                setErr(r.error);
+                if (r.fieldErrors) setFieldErr(r.fieldErrors);
+              }
+            })
+          }
+        >
+          {dups?.length ? "Criar mesmo assim" : "Criar cliente"}
+        </button>
+        <button type="button" className={btnCls("ghost")} onClick={onCancel}>
+          Cancelar
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Comparativo e confirmação da atualização cadastral de um cliente existente. */
+function UpdateExisting({
+  target,
+  lookup,
+  current,
+  onDone,
+  onCancel,
+}: {
+  target: ExistingCustomer;
+  lookup: LookupResult;
+  current: { legalName: string; name: string; phone: string; email: string };
+  onDone: (c: Customer) => void;
+  onCancel: () => void;
+}) {
+  const [fields, setFields] = useState<Record<string, string>>({});
+  const [applyRegistered, setApplyRegistered] = useState(true);
+  const [useAsDelivery, setUseAsDelivery] = useState(false);
+  const [ie, setIe] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  return (
+    <div className="space-y-2">
+      <p className="text-sm">
+        Atualização cadastral de <strong>{target.name}</strong>. Preços negociados, condições, contatos, observações e pedidos anteriores não são alterados.
+      </p>
+      <RegistrySummary r={lookup} />
+      <RegistryDiffPanel key={lookup.lookupId} current={current} data={lookup.data} fields={["legalName", "name", "phone", "email"]} defaultUnchecked={["name", "phone", "email"]} onApply={setFields} />
+      {Object.keys(fields).length ? <p className="text-xs text-stone-500">Campos escolhidos: {Object.keys(fields).join(", ")}.</p> : null}
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" className="accent-brand-700" checked={applyRegistered} onChange={(e) => setApplyRegistered(e.target.checked)} />
+        Atualizar endereço cadastral com a consulta
+      </label>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" className="accent-brand-700" checked={useAsDelivery} onChange={(e) => setUseAsDelivery(e.target.checked)} />
+        Usar também como endereço de entrega do cliente
+      </label>
+      {lookup.purpose === "fiscal" ? <StateRegistrationPicker data={lookup.data} value={ie} onChange={setIe} /> : null}
+      {err ? <Alert tone="red">{err}</Alert> : null}
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={pending}
+          className={btnCls("primary")}
+          onClick={() =>
+            start(async () => {
+              setErr(null);
+              const r = await updateCustomerRegistryAction({ customerId: target.id, lookupId: lookup.lookupId, fields, applyRegisteredAddress: applyRegistered, useAsDelivery, stateRegistration: ie || null });
+              if (!r.ok) return setErr(r.error);
+              const ra = lookup.data.address;
+              const delivery = useAsDelivery ? { ...target.address, ...Object.fromEntries(Object.entries({ street: ra.street, number: ra.number, complement: ra.complement, district: ra.district, city: ra.city, state: ra.state, zip: ra.zip }).filter(([, v]) => v)) } : target.address;
+              onDone({ id: target.id, name: fields.name ?? target.name, kind: target.kind, phone: fields.phone ?? target.phone, document: target.document, address: delivery });
+            })
+          }
+        >
+          Salvar atualização e usar este cliente
+        </button>
+        <button type="button" className={btnCls("secondary")} onClick={() => onDone({ id: target.id, name: target.name, kind: target.kind, phone: target.phone, document: target.document, address: target.address })}>
+          Usar sem atualizar
+        </button>
+        <button type="button" className={btnCls("ghost")} onClick={onCancel}>
+          Voltar
+        </button>
+      </div>
     </div>
   );
 }

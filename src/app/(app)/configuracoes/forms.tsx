@@ -1,6 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { CnpjLookup, RegistryDiffPanel, RegistrySummary, StateRegistrationPicker, TaxIdInput, type CnpjPermissions, type LookupResult } from "@/components/cnpj-lookup";
+import { useFieldError } from "@/components/forms";
+import { btnCls } from "@/components/ui";
+import { formatDateBR } from "@/domain/dates";
+import { VERIFICATION_LABEL, type RegistryData, type RegistryField, type RegistryInfo } from "@/domain/registry";
+import { formatTaxId } from "@/domain/tax-id";
+import { cnpjCreditAction } from "@/app/_lib/cnpj-actions";
 import { ActionForm, Checkbox, SelectField, SubmitButton, TextArea, TextField } from "@/components/forms";
 import { Alert, Card } from "@/components/ui";
 import { WEEKDAYS_PT } from "@/domain/dates";
@@ -44,11 +51,14 @@ export type SettingsView = {
   orderCutoffTime: string;
   routeWeekday: number;
   logoData: string | null;
+  registry: RegistryInfo | null;
 };
+
+export type CnpjSettingsInfo = { mode: string; perms: CnpjPermissions; canSeeCredit: boolean };
 
 const WD = WEEKDAYS_PT.map((w, i) => ({ value: String(i), label: w }));
 
-export function SettingsForm({ s, editable }: { s: SettingsView; editable: boolean }) {
+export function SettingsForm({ s, editable, cnpj }: { s: SettingsView; editable: boolean; cnpj: CnpjSettingsInfo }) {
   const [logo, setLogo] = useState<string>("");
   const [logoErr, setLogoErr] = useState<string | null>(null);
   const onFile = (file: File | undefined) => {
@@ -67,7 +77,7 @@ export function SettingsForm({ s, editable }: { s: SettingsView; editable: boole
           <div className="grid gap-3 sm:grid-cols-3">
             <TextField label="Razão social" name="legalName" defaultValue={s.legalName} required />
             <TextField label="Nome fantasia" name="tradeName" defaultValue={s.tradeName} required />
-            <TextField label="CNPJ" name="document" defaultValue={s.document} />
+            <CompanyCnpj s={s} cnpj={cnpj} editable={editable} />
             <TextField label="Endereço" name="address" defaultValue={s.address} className="sm:col-span-2" />
             <TextField label="Cidade" name="city" defaultValue={s.city} />
             <TextField label="UF" name="state" defaultValue={s.state} maxLength={2} />
@@ -274,5 +284,97 @@ export function ResetAccess({ userId }: { userId: string }) {
       </SubmitButton>
       {res ? res.emailed ? <Alert tone="green">E-mail de redefinição enviado.</Alert> : res.link ? <Alert tone="blue">Link (válido por 2 h, uso único): <code className="break-all">{res.link}</code></Alert> : null : null}
     </ActionForm>
+  );
+}
+
+const MODE_LABEL: Record<string, string> = { commercial: "Comercial (CNPJá com chave)", public: "Pública (CNPJá aberta)", mock: "Simulado (dados fictícios)", disabled: "Desativada" };
+
+// Campos do formulário da empresa ↔ campos da consulta.
+const SETTINGS_MAP: Partial<Record<RegistryField, string>> = { legalName: "legalName", name: "tradeName", street: "address", city: "city", state: "state", zip: "zip", phone: "phone", email: "email" };
+
+/** Endereço da empresa é um texto único: monta logradouro, número, complemento e bairro. */
+function settingsView(d: RegistryData): RegistryData {
+  const a = d.address;
+  const line = [[a.street, a.number].filter(Boolean).join(", "), a.complement, a.district].filter(Boolean).join(" - ");
+  return { ...d, address: { ...a, street: line || null, number: null, complement: null, district: null } };
+}
+
+function CompanyCnpj({ s, cnpj, editable }: { s: SettingsView; cnpj: CnpjSettingsInfo; editable: boolean }) {
+  const [doc, setDoc] = useState(s.document ? formatTaxId(s.document) : "");
+  const [lookup, setLookup] = useState<LookupResult | null>(null);
+  const [current, setCurrent] = useState<Partial<Record<RegistryField, string>>>({});
+  const [ie, setIe] = useState("");
+  const [credit, setCredit] = useState<string | null>(null);
+  const anchor = useRef<HTMLInputElement>(null);
+  const fieldError = useFieldError("document");
+  const form = () => anchor.current?.closest("form") ?? null;
+  const get = (name: string) => ((form()?.elements.namedItem(name) as HTMLInputElement | null)?.value ?? "");
+  return (
+    <div className="space-y-2 sm:col-span-3">
+      <input ref={anchor} type="hidden" name="registryLookupId" value={lookup?.lookupId ?? ""} />
+      <input type="hidden" name="stateRegistration" value={ie} />
+      <div className="grid gap-3 sm:grid-cols-3">
+        <TaxIdInput name="document" value={doc} onChange={setDoc} kind="cnpj" error={fieldError} />
+        <p className="self-end pb-2 text-xs text-stone-500 sm:col-span-2">
+          {s.registry ? VERIFICATION_LABEL[s.registry.verification] : s.document ? "Não consultado" : ""}
+          {s.registry?.lookedUpAt ? ` · consultado em ${formatDateBR(s.registry.lookedUpAt.slice(0, 10))}` : ""}
+          {s.registry?.needsReview ? ` · situação: ${s.registry.status?.text ?? "revisar"}` : ""}
+          {" · "}Consulta de CNPJ: {MODE_LABEL[cnpj.mode] ?? cnpj.mode}
+        </p>
+      </div>
+      {editable ? (
+        <CnpjLookup
+          taxId={doc}
+          context="settings"
+          perms={cnpj.perms}
+          onReset={() => setLookup(null)}
+          onResult={(r) => {
+            setCurrent(Object.fromEntries(Object.entries(SETTINGS_MAP).map(([k, name]) => [k, get(name!)])));
+            setLookup(r);
+          }}
+        />
+      ) : null}
+      {lookup ? (
+        <>
+          <RegistrySummary r={lookup} />
+          <RegistryDiffPanel
+            key={lookup.lookupId}
+            current={current}
+            data={settingsView(lookup.data)}
+            fields={Object.keys(SETTINGS_MAP) as RegistryField[]}
+            defaultUnchecked={["name", "phone", "email"]}
+            labels={{ street: "Endereço" }}
+            onApply={(v) => {
+              const f = form();
+              if (!f) return;
+              for (const [k, val] of Object.entries(v)) {
+                const el = f.elements.namedItem(SETTINGS_MAP[k as RegistryField]!) as HTMLInputElement | null;
+                if (el && val) el.value = val;
+              }
+            }}
+          />
+          {lookup.purpose === "fiscal" ? <StateRegistrationPicker data={lookup.data} value={ie} onChange={setIe} /> : null}
+          <p className="text-xs text-stone-500">Nada é gravado até você clicar em salvar as configurações.</p>
+        </>
+      ) : null}
+      {cnpj.canSeeCredit ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            className={btnCls("ghost")}
+            onClick={async () => {
+              setCredit("Consultando saldo…");
+              const r = await cnpjCreditAction();
+              if (!r.ok) return setCredit(r.error);
+              const d = r.data as { total: number | null; parts: Record<string, number>; error?: string; cached: boolean };
+              setCredit(d.error ?? `Saldo: ${d.total ?? "não informado"}${Object.keys(d.parts).length > 1 ? ` (${Object.entries(d.parts).map(([k, v]) => `${k}: ${v}`).join(", ")})` : ""}${d.cached ? " · em cache (1 min)" : ""}`);
+            }}
+          >
+            Ver saldo de créditos CNPJá
+          </button>
+          {credit ? <span className="text-xs text-stone-500">{credit}</span> : null}
+        </div>
+      ) : null}
+    </div>
   );
 }

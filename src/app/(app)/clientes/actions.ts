@@ -18,6 +18,10 @@ function customerFromForm(form: FormData) {
     name: f.str("name"),
     legalName: f.str("legalName"),
     document: f.str("document"),
+    personType: f.str("personType") === "pf" ? ("pf" as const) : f.str("personType") === "pj" ? ("pj" as const) : undefined,
+    registryLookupId: f.opt("registryLookupId"),
+    applyRegisteredAddress: f.str("applyRegisteredAddress") !== "false",
+    stateRegistration: f.opt("stateRegistration"),
     phone: f.str("phone"),
     email: f.str("email"),
     address: {
