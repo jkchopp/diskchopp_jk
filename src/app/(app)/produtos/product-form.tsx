@@ -5,6 +5,8 @@ import { ActionForm, SelectField, SubmitButton, TextField } from "@/components/f
 import { btnCls, inputCls } from "@/components/ui";
 import { saveProductAction } from "./actions";
 
+const STANDARD_LITERS = [10, 15, 20, 30, 50];
+
 export type VariantRow = { id?: string; liters: string; cost: string; fixed: string; event: string; status: string };
 
 export function ProductForm({ initial, onDone }: { initial?: { id: string; beerType: string; brand: string; name: string; status: string; variants: VariantRow[] }; onDone?: () => void }) {
@@ -66,9 +68,27 @@ export function ProductForm({ initial, onDone }: { initial?: { id: string; beerT
           </tbody>
         </table>
       </div>
-      <button type="button" className={btnCls("secondary")} onClick={() => setRows((r) => [...r, { liters: "", cost: "", fixed: "", event: "", status: "active" }])}>
-        + Litragem
-      </button>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className={btnCls("secondary")} onClick={() => setRows((r) => [...r, { liters: "", cost: "", fixed: "", event: "", status: "active" }])}>
+          + Litragem
+        </button>
+        <span className="text-xs text-stone-500 dark:text-stone-400">Atalhos:</span>
+        {STANDARD_LITERS.filter((l) => !rows.some((r) => Number(r.liters) === l)).map((l) => (
+          <button
+            key={l}
+            type="button"
+            className={btnCls("secondary")}
+            onClick={() =>
+              setRows((r) => {
+                const base = r.find((x) => x.cost || x.fixed || x.event);
+                return [...r.filter((x) => x.liters || x.cost || x.fixed || x.event), { liters: String(l), cost: base?.cost ?? "", fixed: base?.fixed ?? "", event: base?.event ?? "", status: "active" }];
+              })
+            }
+          >
+            + {l} L
+          </button>
+        ))}
+      </div>
       {initial ? <TextField label="Motivo da alteração de preço/custo" name="reason" hint="Registrado no histórico de versões." /> : null}
       <SubmitButton>Salvar produto</SubmitButton>
     </ActionForm>

@@ -87,7 +87,7 @@ Definidos em `MOCK_CNPJ` (`src/server/cnpj/provider.ts`). Qualquer outro CNPJ v�
 
 ## Como ativar cada modo
 
-1. **Preview (já configurado):** `CNPJA_MODE=mock`.
+1. **Preview (já configurado):** `CNPJA_MODE=public` — dados reais da Receita pela API pública gratuita da CNPJá (cerca de 5 consultas por minuto). Escolhido a pedido do responsável para conferir cadastros reais no preview.
 2. **Comercial:** na Vercel → Project → Settings → Environment Variables, crie no ambiente desejado:
    - `CNPJA_MODE=commercial`;
    - `CNPJA_API_KEY` = a chave da CNPJá (marque como *Sensitive*);

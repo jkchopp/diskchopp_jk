@@ -105,10 +105,10 @@ export async function seedBase(url: string, opts: { demoUsers?: boolean } = { de
   }
 
   const catalog = [
-    { key: "pilsen", beerType: "Pilsen", brand: "JK Premium", name: "Pilsen Clássica", liters: [20, 30, 50], cost: 70000, fixed: 120000, event: 140000 },
-    { key: "ipa", beerType: "IPA", brand: "Serra Alta", name: "IPA Lupulada", liters: [30, 50], cost: 95000, fixed: 160000, event: 180000 },
-    { key: "vinho", beerType: "Vinho", brand: "Vale Roxo", name: "Chopp de Vinho", liters: [20, 30], cost: 80000, fixed: 135000, event: 150000 },
-    { key: "weiss", beerType: "Weiss", brand: "Serra Alta", name: "Weiss de Trigo", liters: [30], cost: 85000, fixed: 145000, event: null as number | null },
+    { key: "pilsen", beerType: "Pilsen", brand: "JK Premium", name: "Pilsen Clássica", liters: [10, 15, 20, 30, 50], cost: 70000, fixed: 120000, event: 140000 },
+    { key: "ipa", beerType: "IPA", brand: "Serra Alta", name: "IPA Lupulada", liters: [10, 15, 30, 50], cost: 95000, fixed: 160000, event: 180000 },
+    { key: "vinho", beerType: "Vinho", brand: "Vale Roxo", name: "Chopp de Vinho", liters: [10, 15, 20, 30], cost: 80000, fixed: 135000, event: 150000 },
+    { key: "weiss", beerType: "Weiss", brand: "Serra Alta", name: "Weiss de Trigo", liters: [10, 15, 30], cost: 85000, fixed: 145000, event: null as number | null },
   ];
   for (const p of catalog) {
     const [prod] = await db.insert(s.products).values({ beerType: p.beerType, brand: p.brand, name: p.name }).returning();
@@ -117,7 +117,7 @@ export async function seedBase(url: string, opts: { demoUsers?: boolean } = { de
       const [v] = await db.insert(s.productVariants).values({ productId: prod.id, liters: l, costPerLiterE4: p.cost, priceFixedE4: p.fixed, priceEventE4: p.event }).returning();
       out.variants[`${p.key}${l}`] = v.id;
       await db.insert(s.variantPriceHistory).values({ variantId: v.id, version: 1, costPerLiterE4: p.cost, priceFixedE4: p.fixed, priceEventE4: p.event, reason: "Cadastro inicial" });
-      const qty = p.key === "weiss" ? 0 : 20;
+      const qty = p.key === "weiss" || l < 20 ? 0 : 20;
       if (qty) await db.insert(s.stockMovements).values({ variantId: v.id, kind: "entry", physicalDelta: qty, reason: "Saldo inicial (seed)", occurredAt: new Date(Date.now() - 7 * 86400000) });
     }
   }
