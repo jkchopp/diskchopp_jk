@@ -1,144 +1,62 @@
-# Passo a passo: ações manuais para ligar o preview
+# Passo a passo: o que falta para ligar o preview
 
-Este guia cobre só o que exige o seu login ou envolve segredos. O resto já está configurado:
-
-- **Supabase `diskchopp-preview`** (ref `wncdspugiqecwmxfnard`, região São Paulo): papéis `diskchopp_app` e `diskchopp_server` criados.
-- **Vercel `diskchopp`:**
-  - ligado ao GitHub;
-  - variáveis públicas do Preview cadastradas;
-  - builds de produção bloqueados;
-  - branch `preview` para homologação.
-
-Tempo estimado: 15 minutos. Siga na ordem.
-
-## Links diretos
-
-| Onde | Link |
-|---|---|
-| 1.1 SQL Editor (senha do `diskchopp_server`) | https://supabase.com/dashboard/project/wncdspugiqecwmxfnard/sql/new |
-| 1.2 Senha do banco | https://supabase.com/dashboard/project/wncdspugiqecwmxfnard/database/settings |
-| 1.3 Conexões (botão Connect) | https://supabase.com/dashboard/project/wncdspugiqecwmxfnard?showConnect=true |
-| 1.4 Chaves de API | https://supabase.com/dashboard/project/wncdspugiqecwmxfnard/settings/api-keys |
-| 1.5 Provedores / cadastro público | https://supabase.com/dashboard/project/wncdspugiqecwmxfnard/auth/providers |
-| 1.5 MFA (TOTP) | https://supabase.com/dashboard/project/wncdspugiqecwmxfnard/auth/mfa |
-| 1.5 URLs de redirecionamento | https://supabase.com/dashboard/project/wncdspugiqecwmxfnard/auth/url-configuration |
-| 2.2 Variáveis da Vercel | https://vercel.com/almatti-creatives-projects/diskchopp/settings/environment-variables |
-| 2.3 Branch de produção | https://vercel.com/almatti-creatives-projects/diskchopp/settings/git |
-| Deploys | https://vercel.com/almatti-creatives-projects/diskchopp/deployments |
-| 2.4 Visibilidade do repositório | https://github.com/jkchopp/diskchopp_jk/settings |
+São só **3 coisas**, todas com cliques. Você não copia nem cola nenhuma senha ou chave.
 
 ---
 
-## Parte 1: Supabase (https://supabase.com/dashboard)
+## 1) Conectar o Supabase à Vercel (cerca de 3 min)
 
-Abra a organização **jkchopp** e entre no projeto **diskchopp-preview**.
+A integração oficial envia sozinha as credenciais do banco para a Vercel.
 
-### 1.1 Senha do usuário da aplicação
+1. Abra: https://supabase.com/dashboard/project/wncdspugiqecwmxfnard/settings/integrations
+2. Na seção **Vercel Integration**, clique em **Install Vercel integration**. Uma página da Vercel abre.
+3. Na Vercel, escolha a equipe **Almatti Creative's projects** e confirme a instalação.
+4. De volta ao Supabase, ligue o projeto **diskchopp-preview** ao projeto da Vercel **diskchopp**:
+   - clique em **Add new project connection**;
+   - escolha `diskchopp`;
+   - clique em **Connect**.
+5. Se aparecer uma opção de quais ambientes sincronizar, marque **Preview**.
 
-1. No menu lateral, clique em **SQL Editor** → **New query**.
-2. Gere uma senha forte, de 24 caracteres ou mais, só com letras e números. Pode usar o gerenciador de senhas. Evite `@ : / ? #`, porque quebram a URL de conexão.
-3. Cole o comando abaixo, trocando `SUA_SENHA_APP`, e clique em **Run**:
-   ```sql
-   alter role diskchopp_server password 'SUA_SENHA_APP';
-   ```
-4. Guarde essa senha no gerenciador. Ela é usada no passo 2.2.
+Se a página do passo 1 não mostrar essa seção, use o caminho pela Vercel:
+1. Abra https://vercel.com/integrations/supabase e clique em **Add Integration**.
+2. Escolha a equipe e o projeto **diskchopp**.
+3. Em seguida, escolha o projeto Supabase **diskchopp-preview**.
 
-### 1.2 Senha do banco (usuário `postgres`)
+## 2) Ajustar o login do Supabase (cerca de 2 min)
 
-1. Vá em **Project Settings** (engrenagem) → **Database**.
-2. Em **Database password**, clique em **Reset database password**.
-3. Gere outra senha forte, também só com letras e números, e salve. Guarde-a: ela é usada no passo 2.2.
+**a. Fechar o cadastro público** (o acesso é só por convite)
+1. Abra: https://supabase.com/dashboard/project/wncdspugiqecwmxfnard/auth/providers
+2. **Desligue** a opção **Allow new users to sign up**.
+3. Clique em **Save**.
 
-### 1.3 Copiar as conexões
+**b. Endereço de retorno do login**
+1. Abra: https://supabase.com/dashboard/project/wncdspugiqecwmxfnard/auth/url-configuration
+2. Em **Site URL**, cole o endereço abaixo e clique em **Save**:
+   `https://diskchopp-git-preview-almatti-creatives-projects.vercel.app`
+3. Em **Redirect URLs**, clique em **Add URL**, cole o endereço abaixo e salve:
+   `https://diskchopp-git-preview-almatti-creatives-projects.vercel.app/auth/callback`
 
-1. Clique no botão **Connect**, no topo do projeto.
-2. Na seção **Transaction pooler** (porta **6543**), copie a URI. Ela tem este formato:
-   `postgresql://postgres.wncdspugiqecwmxfnard:[YOUR-PASSWORD]@aws-X-sa-east-1.pooler.supabase.com:6543/postgres`
-3. Na seção **Session pooler** (porta **5432**), copie a URI. É igual, mas termina em `:5432/postgres`.
-4. Anote o host exato (`aws-X-sa-east-1.pooler.supabase.com`).
+## 3) Me avisar no chat
 
-### 1.4 Chave secreta
+Escreva **"feito"** e me passe o **e-mail do administrador do preview**, a pessoa que recebe o primeiro convite.
 
-1. **Project Settings** → **API Keys**.
-2. Em **Secret keys**, copie a chave `sb_secret_...`. Se não existir, clique em **Create new secret key**.
-3. **Nunca** cole essa chave em chat, e-mail ou código.
-
-### 1.5 Autenticação
-
-1. **Authentication** → **Sign In / Providers**:
-   - **Email**: habilitado.
-   - **Allow new users to sign up**: **desligado**, porque o acesso é só por convite.
-   - Clique em **Save**.
-2. **Authentication** → **Multi-Factor**: em **TOTP (App Authenticator)**, selecione **Enabled** e salve.
-3. **Authentication** → **URL Configuration**:
-   - **Site URL**: `https://diskchopp-git-preview-almatti-creatives-projects.vercel.app`
-   - **Redirect URLs** → **Add URL**, adicione as duas:
-     - `https://diskchopp-git-preview-almatti-creatives-projects.vercel.app/auth/callback`
-     - `https://*-almatti-creatives-projects.vercel.app/auth/callback`
-   - Salve.
+Depois disso, faço o resto:
+- publico o preview, que cria as tabelas, aplica as regras de segurança e coloca os dados fictícios;
+- envio o convite;
+- confiro a segurança;
+- testo o sistema.
 
 ---
 
-## Parte 2: Vercel (https://vercel.com)
+## Recomendados (quando puder)
 
-Abra a equipe **Almatti Creative's projects** e entre no projeto **diskchopp**.
+- **Branch de produção = `main`**: https://vercel.com/almatti-creatives-projects/diskchopp/settings/git → **Production Branch** → `main` → **Save**. É uma proteção extra: nada vai para produção sem aprovação. Builds de produção já estão bloqueados.
+- **Repositório privado**: https://github.com/jkchopp/diskchopp_jk/settings → no fim da página, **Change visibility** → **Private**.
 
-### 2.1 Abrir as variáveis
+## Observações técnicas
 
-Vá em **Settings** → **Environment Variables** → **Add New**.
-
-Para cada variável abaixo:
-- marque **somente Preview** (desmarque Production e Development);
-- marque **Sensitive**.
-
-### 2.2 Cadastrar
-
-| Key | Value |
-|---|---|
-| `DATABASE_URL` | URI do **Transaction pooler** (6543), com o usuário trocado: `postgresql://diskchopp_server.wncdspugiqecwmxfnard:SUA_SENHA_APP@aws-X-sa-east-1.pooler.supabase.com:6543/postgres` |
-| `MIGRATION_DATABASE_URL` | URI do **Session pooler** (5432) com o usuário `postgres` e a senha do passo 1.2: `postgresql://postgres.wncdspugiqecwmxfnard:SENHA_DO_BANCO@aws-X-sa-east-1.pooler.supabase.com:5432/postgres` |
-| `SUPABASE_SECRET_KEY` | a chave `sb_secret_...` do passo 1.4 |
-
-Cadastre também, sem marcar Sensitive:
-
-| Key | Value |
-|---|---|
-| `APP_URL` | `https://diskchopp-git-preview-almatti-creatives-projects.vercel.app` |
-
-Confira na lista se as 4 aparecem só com o selo **Preview**.
-
-### 2.3 (Recomendado) Branch de produção
-
-Em **Settings** → **Git** → **Production Branch**, troque para `main` e salve.
-
-A branch `main` ainda não existe, e isso é proposital: nada vai para produção até a homologação ser aprovada. A trava de build de produção continua ativa como segunda proteção.
-
-### 2.4 (Opcional) Repositório privado
-
-O repositório `jkchopp/diskchopp_jk` está **público**. Ele não contém segredos, mas para código interno o recomendado é privado: GitHub → repositório → **Settings** → **General** → **Danger Zone** → **Change visibility** → **Private**.
-
----
-
-## Parte 3: Me avise
-
-Responda no chat com:
-1. "variáveis cadastradas";
-2. o **e-mail do administrador do preview**, que vai receber o convite.
-
-**Não envie** senhas, URLs com senha nem chaves.
-
-Depois disso, eu:
-- refaço o deploy do preview. O build aplica as migrations, confere o RLS e popula com dados fictícios;
-- envio o convite ao administrador;
-- confiro os avisos de segurança do Supabase;
-- rodo o checklist de homologação de `docs/deploy-supabase-vercel.md`.
-
-## Parte 4: Seu primeiro acesso (após o convite)
-
-1. Abra o e-mail **"You have been invited"** e clique no link.
-2. A Vercel pode pedir login na sua conta, porque o preview é protegido. Entre.
-3. Defina a senha do DISK CHOPP.
-4. Na tela de verificação em duas etapas:
-   - escaneie o QR code com um app autenticador (Google Authenticator, Microsoft Authenticator, 1Password etc.);
-   - digite o código de 6 dígitos.
-5. Pronto. Em **Configurações → Usuários** você convida os demais perfis para testar.
+- A integração cadastra variáveis como `POSTGRES_URL` e `SUPABASE_SERVICE_ROLE_KEY`. O sistema já as reconhece no lugar de `DATABASE_URL`, `MIGRATION_DATABASE_URL` e `SUPABASE_SECRET_KEY` (`src/lib/db-env.ts`).
+- A integração pode copiar as credenciais também para o ambiente Production. Isso não tem efeito, porque builds de produção são cancelados.
+  - Antes da produção real, remova essas variáveis do ambiente Production e use um projeto Supabase próprio de produção (`docs/deploy-supabase-vercel.md`).
+- Com a integração, a aplicação conecta com o usuário `postgres` do pooler. Cada transação continua rebaixada para o papel `diskchopp_app`, sujeito às regras de acesso do banco (RLS).
+  - Para produção, recomenda-se o usuário dedicado `diskchopp_server`, que já existe no banco do preview.

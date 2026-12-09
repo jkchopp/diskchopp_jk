@@ -2,6 +2,7 @@ import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
+import { supabasePublishableKey, supabaseSecretKey } from "@/lib/db-env";
 import type { AuthProvider } from "./provider";
 import { findUserByAuthId, isRateLimited, recordAttempt } from "./users-repo";
 
@@ -9,6 +10,11 @@ import { findUserByAuthId, isRateLimited, recordAttempt } from "./users-repo";
  * Supabase Auth. A chave secreta (service role) é usada SOMENTE aqui, no servidor,
  * para convites e revogação. Nunca é enviada ao navegador.
  */
+function required(v: string | undefined, name: string): string {
+  if (!v) throw new Error(`${name} não configurada`);
+  return v;
+}
+
 function env(name: string): string {
   const v = process.env[name];
   if (!v) throw new Error(`${name} não configurada`);
@@ -17,7 +23,7 @@ function env(name: string): string {
 
 async function serverClient() {
   const jar = await cookies();
-  return createServerClient(env("NEXT_PUBLIC_SUPABASE_URL"), env("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"), {
+  return createServerClient(env("NEXT_PUBLIC_SUPABASE_URL"), required(supabasePublishableKey(), "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"), {
     cookies: {
       getAll: () => jar.getAll(),
       setAll: (list) => {
@@ -32,7 +38,7 @@ async function serverClient() {
 }
 
 function adminClient() {
-  return createClient(env("NEXT_PUBLIC_SUPABASE_URL"), env("SUPABASE_SECRET_KEY"), {
+  return createClient(env("NEXT_PUBLIC_SUPABASE_URL"), required(supabaseSecretKey(), "SUPABASE_SECRET_KEY"), {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 }

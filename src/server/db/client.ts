@@ -2,6 +2,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
+import { appDatabaseUrl } from "@/lib/db-env";
 import * as schema from "./schema";
 
 export type DB = NodePgDatabase<typeof schema>;
@@ -10,7 +11,7 @@ export type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
 const globalForDb = globalThis as unknown as { __diskchoppPool?: Pool };
 
 function createPool(): Pool {
-  const connectionString = process.env.DATABASE_URL;
+  const connectionString = appDatabaseUrl();
   if (!connectionString) throw new Error("DATABASE_URL não configurada");
   const isLocal = /localhost|127\.0\.0\.1/.test(connectionString);
   return new Pool({

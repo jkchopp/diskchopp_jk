@@ -11,7 +11,7 @@ async function main() {
   if (process.env.VERCEL_ENV === "production" || process.env.NODE_ENV === "production") {
     throw new Error("Seed de demonstração bloqueado em produção.");
   }
-  const url = process.env.MIGRATION_DATABASE_URL ?? process.env.DATABASE_URL!;
+  const url = (await import("../src/lib/db-env")).migrationDatabaseUrl()!;
   if (process.argv.includes("--if-empty")) {
     const { Pool } = await import("pg");
     const isLocal = /localhost|127\.0\.0\.1/.test(url);

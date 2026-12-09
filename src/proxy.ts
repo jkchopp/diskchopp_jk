@@ -1,4 +1,5 @@
 import { createServerClient } from "@supabase/ssr";
+import { supabasePublishableKey } from "@/lib/db-env";
 import { NextResponse, type NextRequest } from "next/server";
 
 /**
@@ -39,8 +40,8 @@ export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request: { headers: requestHeaders } });
 
   // Supabase: renova o token de sessão (Server Components não gravam cookies).
-  if (process.env.AUTH_PROVIDER === "supabase" && supabase && process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) {
-    const client = createServerClient(supabase, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, {
+  if (process.env.AUTH_PROVIDER === "supabase" && supabase && supabasePublishableKey()) {
+    const client = createServerClient(supabase, supabasePublishableKey()!, {
       cookies: {
         getAll: () => request.cookies.getAll(),
         setAll: (list) => {

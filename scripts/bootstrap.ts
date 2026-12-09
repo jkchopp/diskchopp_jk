@@ -25,7 +25,7 @@ async function main() {
   if (provider === "local" && (process.env.BOOTSTRAP_ADMIN_PASSWORD ?? "").length < 12) {
     throw new Error("AUTH_PROVIDER=local exige BOOTSTRAP_ADMIN_PASSWORD com 12+ caracteres.");
   }
-  const url = process.env.MIGRATION_DATABASE_URL ?? process.env.DATABASE_URL;
+  const url = (await import("../src/lib/db-env")).migrationDatabaseUrl();
   if (!url) throw new Error("MIGRATION_DATABASE_URL não configurada");
 
   const { drizzle } = await import("drizzle-orm/node-postgres");
@@ -90,7 +90,7 @@ async function main() {
 
   if (provider === "supabase") {
     const { createClient } = await import("@supabase/supabase-js");
-    const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
+    const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, (await import("../src/lib/db-env")).supabaseSecretKey()!, { auth: { persistSession: false, autoRefreshToken: false } });
     const appUrl = process.env.APP_URL ?? "http://localhost:3000";
     const { error } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo: `${appUrl}/auth/callback?next=/definir-senha`, data: { name } });
     if (error) throw new Error(`Convite não enviado pelo Supabase Auth: ${error.message}`);

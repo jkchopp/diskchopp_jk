@@ -11,7 +11,7 @@ const envIdx = process.argv.indexOf("--env");
 config({ path: envIdx > 0 ? process.argv[envIdx + 1] : ".env.local" });
 
 async function main() {
-  const url = process.env.MIGRATION_DATABASE_URL ?? process.env.DATABASE_URL;
+  const url = (await import("../src/lib/db-env")).migrationDatabaseUrl();
   if (!url) throw new Error("MIGRATION_DATABASE_URL não configurada");
   const isLocal = /localhost|127\.0\.0\.1/.test(url);
   const pool = new Pool({ connectionString: url, max: 1, ssl: isLocal ? undefined : { rejectUnauthorized: false } });
