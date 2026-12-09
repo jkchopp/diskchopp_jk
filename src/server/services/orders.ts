@@ -93,6 +93,9 @@ const paymentPlanSchema = z.object({
     .object({
       issueDate: z.string(),
       days: z.number().int().min(0).max(365),
+      /** Código de identificação do boleto (texto; preserva zeros à esquerda). */
+      idCode: zText(40).optional().default(""),
+      /** Linha digitável / código de barras (opcional). */
       code: zText(120).optional().default(""),
       dueDateOverride: zOptDate,
       overrideReason: zText(300).optional().nullable(),
@@ -585,8 +588,8 @@ export async function saveOrder(ctx: Ctx, input: unknown): Promise<{ id: string;
 }
 
 function chargeDue(o: { deliveryDate: string | null; eventDate: string | null; orderDate: string }, plan: unknown[]) {
-  const boleto = (plan as { method: string; boleto?: { dueDate?: string; code?: string } }[]).find((p) => p.method === "boleto" && p.boleto?.dueDate);
-  return { dueDate: boleto?.boleto?.dueDate ?? o.deliveryDate ?? o.eventDate ?? o.orderDate, boletoCode: boleto?.boleto?.code || null };
+  const boleto = (plan as { method: string; boleto?: { dueDate?: string; code?: string; idCode?: string } }[]).find((p) => p.method === "boleto" && p.boleto?.dueDate);
+  return { dueDate: boleto?.boleto?.dueDate ?? o.deliveryDate ?? o.eventDate ?? o.orderDate, boletoCode: boleto?.boleto?.idCode?.trim() || boleto?.boleto?.code || null };
 }
 
 async function adjustMainCharge(tx: Tx, ctx: Ctx, orderId: string, newCents: number, plan: unknown[], reason: string) {

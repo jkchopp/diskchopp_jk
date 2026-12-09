@@ -312,12 +312,64 @@ describe("Boleto + PDF aberto pela logística", () => {
     expect(text).toContain("VIA DO CLIENTE");
     expect(text).toContain("VIA DA JK CHOPP");
     expect(pdf.bytes.toString("latin1")).toMatch(/MediaBox \[0 0 595\.28 841\.89\]/);
-    const single = await renderOrderPdf(logistics, orderId, { copies: 1, color: "pb" });
-    expect(single.text).not.toContain("VIA D");
-    expect(single.filename).toMatch(/-pb\.pdf$/);
+    // 2 vias = 2 folhas A4, cada uma com termo e assinaturas completos.
+    expect(pdf.pages).toBe(2);
+    expect(text.match(/TERMO DE RESPONSABILIDADE/g)?.length).toBe(2);
+    expect(text.match(/Assinatura do Cliente/g)?.length).toBe(2);
+    expect(text.match(/Entrega realizada em/g)?.length).toBe(2);
+    expect(pdf.filename).toMatch(/^Pedido PED-\d{6}-\d{5} - .+\.pdf$/);
+    expect(pdf.filename).not.toMatch(/Via/);
+    // Código legado do boleto (não é linha digitável) sai como código de identificação.
+    expect(text).toContain("Código do boleto 0000.1111");
+    // Endereço de entrega impresso uma vez por via.
+    expect(text.match(/Rua Teste, 1/g)?.length).toBe(2);
+    const single = await renderOrderPdf(logistics, orderId, { via: "cliente", color: "pb" });
+    expect(single.pages).toBe(1);
+    expect(single.text).toContain("VIA DO CLIENTE");
+    expect(single.text).not.toContain("VIA DA JK CHOPP");
+    expect(single.filename).toMatch(/ - Via Cliente\.pdf$/);
     expect(single.bytes.length).toBeLessThan(pdf.bytes.length);
+    const jk = await renderOrderPdf(logistics, orderId, { via: "jk" });
+    expect(jk.pages).toBe(1);
+    expect(jk.filename).toMatch(/ - Via JK CHOPP\.pdf$/);
     // Outro entregador, sem tarefa no pedido, não abre o PDF.
     await expect(renderOrderPdf(logistics2, orderId)).rejects.toBeInstanceOf(NotFoundError);
+  });
+});
+
+describe("PDF: acréscimos discriminados, código do boleto e local de entrega", () => {
+  it("lista cada acréscimo, preserva 000123 e destaca endereço diferente do cadastro", async () => {
+    const other = { street: "Avenida do Evento", number: "999", complement: "Salão 2", district: "Jardins", city: "São Paulo", state: "SP", zip: "01400-000" };
+    const o = await saveOrder(admin, {
+      customerId: seed.customers.restaurant,
+      orderDate: today,
+      deliveryDate: addDays(today, 1),
+      deliveryAddress: other,
+      eventLocation: "Salão de Festas Aurora",
+      items: [{ variantId: seed.variants.pilsen30, modality: "sale", quantity: 1 }],
+      deliveryFeeCents: 1500,
+      additions: [
+        { label: "Taxa Boleto", amountCents: 299 },
+        { label: "Gelo extra", amountCents: 1000 },
+      ],
+      paymentPlan: [{ method: "boleto", amountCents: 0, boleto: { issueDate: today, days: 3, idCode: "000123" } }],
+    }).catch((e) => {
+      throw new Error(JSON.stringify((e as { fields?: unknown }).fields ?? String(e)));
+    });
+    const [row] = await owner((tx) => tx.select({ plan: orders.paymentPlan, totals: orders.totals }).from(orders).where(eq(orders.id, o.id)));
+    expect((row.plan as { boleto: { idCode: string } }[])[0].boleto.idCode).toBe("000123");
+    const pdf = await renderOrderPdf(admin, o.id);
+    expect(pdf.text).toContain("Taxa Boleto");
+    expect(pdf.text).toContain("Gelo extra");
+    expect(pdf.text).toMatch(/Taxa Boleto\n\+ R\$\s2,99/);
+    expect(pdf.text).toMatch(/Gelo extra\n\+ R\$\s10,00/);
+    expect(pdf.text).toContain("Taxa de entrega");
+    expect(pdf.text).toContain("Código do boleto 000123");
+    expect(pdf.text).toContain("Salão de Festas Aurora");
+    expect(pdf.text.match(/Avenida do Evento, 999/g)?.length).toBe(2);
+    expect(pdf.text).toContain("ENDEREÇO CADASTRAL");
+    expect(pdf.filename).toMatch(/^Orçamento ORC-/);
+    await deleteDraft(admin, o.id);
   });
 });
 

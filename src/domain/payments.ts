@@ -140,6 +140,33 @@ export function boletoDueDate(issueDate: string, days: number): string {
   return addDays(issueDate, days);
 }
 
+/** Dados de boleto gravados no plano de pagamento do pedido. */
+export interface BoletoPlanData {
+  /** Código de identificação do boleto preenchido pela equipe (texto: preserva zeros à esquerda). */
+  idCode?: string | null;
+  /** Linha digitável / código de barras (opcional, independente da identificação). */
+  code?: string | null;
+  dueDate?: string | null;
+}
+
+/** Linha digitável (47/48 dígitos) ou código de barras (44): sequência longa só de números. */
+export function looksLikeTypeableLine(s: string): boolean {
+  const d = s.replace(/[\s.\-]/g, "");
+  return /^\d{40,48}$/.test(d);
+}
+
+/**
+ * Identificação e linha digitável do boleto. Pedidos antigos tinham um único campo "Código / linha digitável":
+ * se ele não parece linha digitável, é tratado como o código de identificação.
+ */
+export function boletoIdentification(b: BoletoPlanData | null | undefined): { idCode: string | null; typeableLine: string | null } {
+  const id = (b?.idCode ?? "").trim();
+  const code = (b?.code ?? "").trim();
+  if (id) return { idCode: id, typeableLine: code || null };
+  if (!code) return { idCode: null, typeableLine: null };
+  return looksLikeTypeableLine(code) ? { idCode: null, typeableLine: code } : { idCode: code, typeableLine: null };
+}
+
 export type PaymentStatus = "nothing_due" | "open" | "partial" | "paid" | "overpaid";
 
 export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = {

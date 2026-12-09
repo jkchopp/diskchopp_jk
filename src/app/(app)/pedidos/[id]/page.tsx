@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import type { Metadata } from "next";
 import { formatTaxId } from "@/domain/tax-id";
 import Link from "next/link";
@@ -5,7 +6,8 @@ import { notFound } from "next/navigation";
 import { formatDateBR, formatDateTimeBR } from "@/domain/dates";
 import { EQUIPMENT_STATUS_LABEL, MODALITY_LABEL, ORDER_STATUS_LABEL, ORDER_STATUS_TONE, PAYMENT_STATUS_TONE, SERVICE_STATUS_LABEL, TASK_KIND_LABEL, TASK_STATUS_LABEL } from "@/domain/labels";
 import { bpsToPercentLabel, formatBRL, formatPerLiter } from "@/domain/money";
-import { PAYMENT_METHOD_LABEL, PAYMENT_STATUS_LABEL } from "@/domain/payments";
+import { boletoIdentification, PAYMENT_METHOD_LABEL, PAYMENT_STATUS_LABEL } from "@/domain/payments";
+import { customerDisplayName, orderCode, orderPdfFilename } from "@/domain/order-document";
 import { PRICE_ORIGIN_LABEL } from "@/domain/pricing";
 import { ConfirmAction } from "@/components/forms";
 import { PdfOptions } from "./pdf-options";
@@ -49,6 +51,10 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
   const t = o.totals as OrderTotalsSummary | null;
   const status = o.status;
   const fin = d.finance;
+  const code = orderCode(o.number, o.orderDate, status === "draft");
+  const fileArgs = { code, draft: status === "draft", customerName: customerDisplayName(d.customer) };
+  const pdfNames = { ambas: orderPdfFilename(fileArgs), cliente: orderPdfFilename({ ...fileArgs, via: "cliente" }), jk: orderPdfFilename({ ...fileArgs, via: "jk" }) };
+  const additions = ((o.additions ?? []) as { label: string; amountCents: number }[]).filter((a) => a.amountCents);
   const openLines = d.consignment.filter((l) => l.delivered > l.consumed + l.returnedOk + l.returnedLoss);
 
   return (
@@ -57,6 +63,7 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
         title={`Pedido #${o.number}`}
         subtitle={
           <span className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold tabular-nums">{code}</span>
             <StatusBadge labels={ORDER_STATUS_LABEL} tones={ORDER_STATUS_TONE} value={status} />
             {fin && status !== "draft" && status !== "cancelled" ? <StatusBadge labels={PAYMENT_STATUS_LABEL} tones={PAYMENT_STATUS_TONE} value={fin.mainStatus === "paid" && fin.status === "paid" ? "paid" : fin.status} /> : null}
             {fin && fin.consignment.dueCents > 0 ? <Badge tone="purple">Consignação: {PAYMENT_STATUS_LABEL[fin.consignment.status]}</Badge> : null}
@@ -66,7 +73,7 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
         }
         actions={
           <>
-            <PdfOptions orderId={id} />
+            <PdfOptions orderId={id} filenames={pdfNames} />
             {can(ctx, "orders.edit") && !["cancelled", "closed"].includes(status) ? <LinkButton href={`/pedidos/${id}/editar`}>Editar</LinkButton> : null}
             {status === "draft" && can(ctx, "orders.create") ? (
               <ConfirmAction action={confirmOrderAction} label="Confirmar pedido" variant="primary" title="Confirmar pedido" hidden={{ orderId: id }} description="Reserva estoque e equipamentos, cria a cobrança e as tarefas da agenda e congela a fotografia comercial dos itens (marca, litros, custo, preço, descontos, origem e versão da regra)." />
@@ -167,10 +174,23 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
                 <dd className="text-right">
                   <Money cents={t.deliveryFeeCents} />
                 </dd>
-                <dt>Acréscimos</dt>
-                <dd className="text-right">
-                  <Money cents={t.additionsTotalCents} />
-                </dd>
+                {additions.length ? (
+                  additions.map((a, i) => (
+                    <Fragment key={i}>
+                      <dt>{a.label?.trim() || "Acréscimo sem descrição"}</dt>
+                      <dd className="text-right">
+                        + <Money cents={a.amountCents} />
+                      </dd>
+                    </Fragment>
+                  ))
+                ) : t.additionsTotalCents ? (
+                  <>
+                    <dt>Acréscimo sem descrição</dt>
+                    <dd className="text-right">
+                      + <Money cents={t.additionsTotalCents} />
+                    </dd>
+                  </>
+                ) : null}
                 <dt>Desconto</dt>
                 <dd className="text-right">
                   <Money cents={-t.discountCents} />
@@ -303,11 +323,12 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
               {(o.paymentPlan as { method: string; amountCents: number; installments?: number; boleto?: { dueDate?: string; code?: string } }[]).length ? (
                 <div className="mt-3 border-t border-stone-200 pt-2 text-xs dark:border-stone-800">
                   <p className="font-medium">Combinado</p>
-                  {(o.paymentPlan as { method: string; amountCents: number; installments?: number; boleto?: { dueDate?: string; code?: string } }[]).map((p, i) => (
+                  {(o.paymentPlan as { method: string; amountCents: number; installments?: number; boleto?: { dueDate?: string; code?: string; idCode?: string } }[]).map((p, i) => (
                     <p key={i}>
                       {PAYMENT_METHOD_LABEL[p.method as "pix"]} {formatBRL(p.amountCents)}
                       {p.method === "credit" ? ` em ${p.installments ?? 1}x` : ""}
                       {p.boleto?.dueDate ? ` · vence ${formatDateBR(p.boleto.dueDate)}` : ""}
+                      {p.method === "boleto" && boletoIdentification(p.boleto).idCode ? ` · código do boleto ${boletoIdentification(p.boleto).idCode}` : ""}
                     </p>
                   ))}
                 </div>

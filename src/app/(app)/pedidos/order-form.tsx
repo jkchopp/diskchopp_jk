@@ -93,7 +93,7 @@ interface Plan {
   method: PaymentMethod;
   amountCents: number;
   installments?: number;
-  boleto?: { issueDate: string; days: number; code?: string; dueDateOverride?: string | null; overrideReason?: string | null } | null;
+  boleto?: { issueDate: string; days: number; idCode?: string; code?: string; dueDateOverride?: string | null; overrideReason?: string | null } | null;
 }
 export interface OrderState {
   id?: string | null;
@@ -506,7 +506,7 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
                   <Lbl>Acréscimos</Lbl>
                   {(o.additions ?? []).map((a, i) => (
                     <div key={i} className="mb-2 grid grid-cols-[1fr_8rem_auto] gap-2">
-                      <input disabled={itemsLocked} className={inputCls} placeholder="Descrição" value={a.label} onChange={(e) => set("additions", (o.additions ?? []).map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
+                      <input disabled={itemsLocked} className={inputCls} placeholder="Descrição do acréscimo" aria-label="Descrição do acréscimo" value={a.label} onChange={(e) => set("additions", (o.additions ?? []).map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
                       <MoneyInput disabled={itemsLocked} cents={a.amountCents} onChange={(v) => set("additions", (o.additions ?? []).map((x, j) => (j === i ? { ...x, amountCents: v ?? 0 } : x)))} />
                       <button type="button" disabled={itemsLocked} className={btnCls("ghost")} onClick={() => set("additions", (o.additions ?? []).filter((_, j) => j !== i))}>
                         ×
@@ -619,7 +619,7 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
                           value={p.method}
                           onChange={(e) => {
                             const m = e.target.value as PaymentMethod;
-                            setPlan(i, { method: m, installments: 1, boleto: m === "boleto" ? { issueDate: todayISO(), days: options.boletoDefaultDays, code: "" } : null });
+                            setPlan(i, { method: m, installments: 1, boleto: m === "boleto" ? { issueDate: todayISO(), days: options.boletoDefaultDays, idCode: "", code: "" } : null });
                           }}
                         >
                           {Object.entries(PAYMENT_METHOD_LABEL).map(([k, l]) => (
@@ -696,9 +696,21 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
                           <Lbl>Vencimento</Lbl>
                           <input type="date" className={inputCls} value={p.boleto.dueDateOverride ?? due ?? ""} onChange={(e) => setPlan(i, { boleto: { ...p.boleto!, dueDateOverride: e.target.value === due ? null : e.target.value } })} />
                         </div>
-                        <div className="min-[400px]:col-span-2 sm:col-span-4">
-                          <Lbl>Código / linha digitável</Lbl>
-                          <input className={inputCls} value={p.boleto.code ?? ""} onChange={(e) => setPlan(i, { boleto: { ...p.boleto!, code: e.target.value } })} />
+                        <div className="min-[400px]:col-span-2 sm:col-span-1">
+                          <Lbl>Código do boleto</Lbl>
+                          <input
+                            className={inputCls}
+                            inputMode="text"
+                            maxLength={40}
+                            placeholder="Ex.: 000123"
+                            aria-label={`Código do boleto ${i + 1}`}
+                            value={p.boleto.idCode ?? ""}
+                            onChange={(e) => setPlan(i, { boleto: { ...p.boleto!, idCode: e.target.value } })}
+                          />
+                        </div>
+                        <div className="min-[400px]:col-span-2 sm:col-span-3">
+                          <Lbl>Linha digitável / código de barras (opcional)</Lbl>
+                          <input className={inputCls} inputMode="numeric" value={p.boleto.code ?? ""} onChange={(e) => setPlan(i, { boleto: { ...p.boleto!, code: e.target.value } })} />
                         </div>
                         {p.boleto.dueDateOverride ? (
                           <div className="min-[400px]:col-span-2 sm:col-span-4">

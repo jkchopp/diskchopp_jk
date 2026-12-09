@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireActionCtx } from "@/server/auth/current";
 import { AppError } from "@/server/errors";
+import { contentDisposition } from "@/domain/order-document";
 import { parsePdfOptions, renderOrderPdf } from "@/server/pdf/order-pdf";
 
 /** PDF protegido: exige sessão e autorização de leitura do pedido (RLS). */
@@ -9,11 +10,13 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Pedido inválido" }, { status: 400 });
   try {
     const ctx = await requireActionCtx();
-    const pdf = await renderOrderPdf(ctx, id, parsePdfOptions(new URL(req.url).searchParams));
+    const params0 = new URL(req.url).searchParams;
+    const pdf = await renderOrderPdf(ctx, id, parsePdfOptions(params0));
+    // "Baixar PDF" pede attachment; "Abrir / imprimir" abre inline com o mesmo nome ao salvar.
     return new NextResponse(new Uint8Array(pdf.bytes), {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `inline; filename="${pdf.filename}"`,
+        "Content-Disposition": contentDisposition(pdf.filename, params0.get("download") === "1"),
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
       },
