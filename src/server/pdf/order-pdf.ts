@@ -70,7 +70,7 @@ export async function renderOrderPdf(ctx: Ctx, orderId: string): Promise<OrderPd
   const done = new Promise<void>((resolve) => doc.on("end", () => resolve()));
   const written: string[] = [];
   const W = doc.page.width - 80;
-  const amber = "#B45309";
+  const amber = "#C94402";
 
   const t = (s: string, opts?: PDFKit.Mixins.TextOptions & { x?: number; y?: number }) => {
     written.push(s);

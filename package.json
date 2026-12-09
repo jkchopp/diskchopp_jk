@@ -21,6 +21,7 @@
     "db:bootstrap": "tsx --conditions=react-server scripts/bootstrap.ts"
   },
   "dependencies": {
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.0",
     "drizzle-orm": "^0.45.4",

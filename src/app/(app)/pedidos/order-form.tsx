@@ -314,7 +314,7 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
                 const av = avail.find((a) => a.variantId === it.variantId);
                 const below = t && it.modality === "sale" && t.margin.marginBps !== null && t.margin.marginBps < options.minMarginBps;
                 return (
-                  <div key={i} className="rounded-lg border border-stone-200 bg-white p-3 dark:border-stone-800 dark:bg-stone-900">
+                  <div key={i} className="rounded-2xl border border-stone-200 bg-white p-3 dark:border-white/[0.06] dark:bg-stone-900">
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-6">
                       <div className="col-span-2 sm:col-span-3">
                         <Lbl>Produto e litragem</Lbl>
@@ -418,7 +418,7 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
                 </button>
               ) : null}
 
-              <div className="grid gap-3 rounded-lg border border-stone-200 bg-white p-3 sm:grid-cols-2 dark:border-stone-800 dark:bg-stone-900">
+              <div className="grid gap-3 rounded-2xl border border-stone-200 bg-white p-3 sm:grid-cols-2 dark:border-white/[0.06] dark:bg-stone-900">
                 <div>
                   <Lbl htmlFor="fee">Taxa de entrega (R$)</Lbl>
                   <MoneyInput id="fee" disabled={itemsLocked} cents={o.deliveryFeeCents ?? 0} onChange={(v) => set("deliveryFeeCents", v ?? 0)} />
@@ -488,7 +488,7 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
             <section className="space-y-3">
               <p className="text-sm text-stone-600 dark:text-stone-400">Cada serviço gera tarefa na agenda e, se cobrado, entra no total uma única vez.</p>
               {services.map((s, i) => (
-                <div key={i} className="grid grid-cols-2 gap-2 rounded-lg border border-stone-200 bg-white p-3 sm:grid-cols-6 dark:border-stone-800 dark:bg-stone-900">
+                <div key={i} className="grid grid-cols-2 gap-2 rounded-2xl border border-stone-200 bg-white p-3 sm:grid-cols-6 dark:border-white/[0.06] dark:bg-stone-900">
                   <div className="col-span-2">
                     <Lbl>Serviço</Lbl>
                     <select
@@ -571,7 +571,7 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
                 const deb = p.method === "debit" ? simulateDebit(p.amountCents || 0, options.creditPolicy) : null;
                 const due = p.method === "boleto" && p.boleto?.issueDate ? (() => { try { return boletoDueDate(p.boleto!.issueDate, p.boleto!.days); } catch { return null; } })() : null;
                 return (
-                  <div key={i} className="space-y-2 rounded-lg border border-stone-200 bg-white p-3 dark:border-stone-800 dark:bg-stone-900">
+                  <div key={i} className="space-y-2 rounded-2xl border border-stone-200 bg-white p-3 dark:border-white/[0.06] dark:bg-stone-900">
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                       <div>
                         <Lbl>Forma</Lbl>
@@ -698,7 +698,7 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
         </div>
 
         <aside className="space-y-3 lg:sticky lg:top-20 lg:self-start">
-          <div className="rounded-lg border border-stone-200 bg-white p-4 text-sm shadow-sm dark:border-stone-800 dark:bg-stone-900">
+          <div className="rounded-2xl border border-stone-200 bg-white p-4 text-sm shadow-sm dark:border-white/[0.06] dark:bg-stone-900">
             <h2 className="mb-2 font-semibold">Resumo</h2>
             {totalsError ? <Alert tone="red">{totalsError}</Alert> : null}
             {totals ? (
@@ -781,7 +781,7 @@ function MainTab({
   };
   return (
     <section className="space-y-4">
-      <div className="rounded-lg border border-stone-200 bg-white p-3 dark:border-stone-800 dark:bg-stone-900">
+      <div className="rounded-2xl border border-stone-200 bg-white p-3 dark:border-white/[0.06] dark:bg-stone-900">
         <h3 className="mb-2 text-sm font-semibold">Cliente</h3>
         {customer ? (
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -803,7 +803,7 @@ function MainTab({
         {fe.customerId ? <p className="mt-1 text-xs text-red-700">{fe.customerId}</p> : null}
       </div>
 
-      <div className="grid grid-cols-2 gap-3 rounded-lg border border-stone-200 bg-white p-3 sm:grid-cols-4 dark:border-stone-800 dark:bg-stone-900">
+      <div className="grid grid-cols-2 gap-3 rounded-2xl border border-stone-200 bg-white p-3 sm:grid-cols-4 dark:border-white/[0.06] dark:bg-stone-900">
         <h3 className="col-span-2 text-sm font-semibold sm:col-span-4">Pedido e evento {customer?.kind === "fixed" ? "(opcional para ponto fixo)" : ""}</h3>
         <div>
           <Lbl>Data do pedido</Lbl>
@@ -827,7 +827,7 @@ function MainTab({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 rounded-lg border border-stone-200 bg-white p-3 sm:grid-cols-6 dark:border-stone-800 dark:bg-stone-900">
+      <div className="grid grid-cols-2 gap-3 rounded-2xl border border-stone-200 bg-white p-3 sm:grid-cols-6 dark:border-white/[0.06] dark:bg-stone-900">
         <h3 className="col-span-2 text-sm font-semibold sm:col-span-6">Endereço de entrega (fotografado no pedido)</h3>
         <div className="col-span-2 sm:col-span-3">
           <Lbl>Rua</Lbl>
@@ -867,7 +867,7 @@ function MainTab({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 rounded-lg border border-stone-200 bg-white p-3 sm:grid-cols-4 dark:border-stone-800 dark:bg-stone-900">
+      <div className="grid grid-cols-2 gap-3 rounded-2xl border border-stone-200 bg-white p-3 sm:grid-cols-4 dark:border-white/[0.06] dark:bg-stone-900">
         <h3 className="col-span-2 text-sm font-semibold sm:col-span-4">Entrega, recolha e contato</h3>
         <div>
           <Lbl>Data de entrega</Lbl>
@@ -1064,7 +1064,7 @@ function EquipmentTab({
         Itens individuais. Temporário: reservado da entrega à recolha. Fixo no cliente: mantém a custódia até a retirada formal (gera tarefa de retirada quando solicitada). A reserva é validada no servidor na confirmação.
       </p>
       {eqs.map((e, i) => (
-        <div key={i} className="grid grid-cols-2 gap-2 rounded-lg border border-stone-200 bg-white p-3 sm:grid-cols-6 dark:border-stone-800 dark:bg-stone-900">
+        <div key={i} className="grid grid-cols-2 gap-2 rounded-2xl border border-stone-200 bg-white p-3 sm:grid-cols-6 dark:border-white/[0.06] dark:bg-stone-900">
           <div className="col-span-2">
             <Lbl>Equipamento</Lbl>
             <select disabled={locked} className={inputCls} value={e.equipmentId} onChange={(ev) => setEq(i, { equipmentId: ev.target.value })}>

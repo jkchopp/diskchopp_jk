@@ -64,7 +64,7 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
         }
         actions={
           <>
-            <a className="inline-flex items-center rounded-md border border-stone-300 bg-white px-3 py-2 text-sm font-medium hover:bg-stone-100 dark:border-stone-700 dark:bg-stone-900" href={`/pedidos/${id}/pdf`} target="_blank" rel="noopener">
+            <a className="inline-flex items-center rounded-full border border-stone-200 bg-white px-4 py-2 text-sm font-semibold hover:bg-stone-50 dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-white/[0.08]" href={`/pedidos/${id}/pdf`} target="_blank" rel="noopener">
               PDF
             </a>
             {can(ctx, "orders.edit") && !["cancelled", "closed"].includes(status) ? <LinkButton href={`/pedidos/${id}/editar`}>Editar</LinkButton> : null}

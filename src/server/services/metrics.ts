@@ -131,6 +131,13 @@ export async function dashboard(ctx: Ctx, p: Period) {
         .where(and(isNull(charges.cancelledAt), sql`${charges.boletoCode} is not null`, sql`${charges.amountCents} > coalesce((select sum(pa.amount_cents) from app.payment_allocations pa where pa.charge_id = ${q(charges.id)}),0)`));
       boletos = b;
     }
+    // Série diária do "Valor vendido": mesmo filtro de salesSummary, então a soma fecha com o total.
+    const salesDaily = await tx
+      .select({ day: orders.orderDate, valueCents: sql<number>`coalesce(sum(${orders.dueTotalCents}),0)::int`, count: sql<number>`count(*)::int` })
+      .from(orders)
+      .where(and(inArray(orders.status, [...VALID_ORDER_STATUSES]), gte(orders.orderDate, p.from), lte(orders.orderDate, p.to)))
+      .groupBy(orders.orderDate)
+      .orderBy(asc(orders.orderDate));
     const bal = can(ctx, "stock.view") || can(ctx, "orders.view") ? await balancesTx(tx) : [];
     const overdueEq = await tx
       .select({ id: equipment.id, code: equipment.code, name: equipment.name, expectedReturnDate: equipment.expectedReturnDate, customerName: customers.name })
@@ -141,6 +148,7 @@ export async function dashboard(ctx: Ctx, p: Period) {
       period: p,
       basis: METRIC_BASIS,
       sales,
+      salesDaily,
       finance,
       ops,
       upcoming,

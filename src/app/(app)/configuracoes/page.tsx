@@ -191,7 +191,7 @@ async function Roles({ ctx }: { ctx: Ctx }) {
   return (
     <div className="space-y-4">
       {roles.map((r) => (
-        <details key={r.id} className="rounded-lg border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-stone-900">
+        <details key={r.id} className="rounded-2xl border border-stone-200 bg-white p-4 dark:border-white/[0.06] dark:bg-stone-900">
           <summary className="cursor-pointer font-semibold">
             {r.name} {r.privileged ? <Badge tone="amber">privilegiado · MFA</Badge> : null} <span className="text-sm font-normal text-stone-500">({(r.permissions as string[]).length} permissões)</span>
           </summary>

@@ -55,7 +55,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
           {FUNNEL_STAGES.map((st) => {
             const cards = board.filter((b) => (b.stage ?? "new") === st.key);
             return (
-              <section key={st.key} className="min-w-48 rounded-lg border border-stone-200 bg-white p-2 dark:border-stone-800 dark:bg-stone-900">
+              <section key={st.key} className="min-w-48 rounded-2xl border border-stone-200 bg-white p-2 dark:border-white/[0.06] dark:bg-stone-900">
                 <h2 className="mb-2 flex justify-between text-xs font-semibold uppercase">
                   {st.label} <span>{cards.length}</span>
                 </h2>

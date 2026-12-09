@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#b45309" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: [{ media: "(prefers-color-scheme: dark)", color: "#0b0b0b" }, { media: "(prefers-color-scheme: light)", color: "#efefef" }] };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // Tema salvo por usuário (no servidor): sem piscar e sem script inline.

@@ -37,7 +37,7 @@ async function Catalog({ ctx, canEdit }: { ctx: Awaited<ReturnType<typeof requir
   return (
     <div className="space-y-4">
       {canEdit ? (
-        <details className="rounded-lg border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-stone-900">
+        <details className="rounded-2xl border border-stone-200 bg-white p-4 dark:border-white/[0.06] dark:bg-stone-900">
           <summary className="cursor-pointer font-semibold">Novo serviço</summary>
           <div className="mt-3">
             <ServiceForm />

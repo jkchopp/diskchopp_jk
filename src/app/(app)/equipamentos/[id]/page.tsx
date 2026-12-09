@@ -115,7 +115,7 @@ export default async function EquipmentDetail({ params }: { params: Promise<{ id
         </Table>
       </Card>
       {canEdit ? (
-        <details className="mt-4 rounded-lg border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-stone-900">
+        <details className="mt-4 rounded-2xl border border-stone-200 bg-white p-4 dark:border-white/[0.06] dark:bg-stone-900">
           <summary className="cursor-pointer font-semibold">Editar cadastro</summary>
           <div className="mt-3">
             <EquipmentForm

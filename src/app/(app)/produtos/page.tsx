@@ -36,7 +36,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         }
       />
       {canEdit ? (
-        <details className="mb-4 rounded-lg border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-stone-900">
+        <details className="mb-4 rounded-2xl border border-stone-200 bg-white p-4 dark:border-white/[0.06] dark:bg-stone-900">
           <summary className="cursor-pointer font-semibold">Novo produto</summary>
           <div className="mt-3">
             <ProductForm />

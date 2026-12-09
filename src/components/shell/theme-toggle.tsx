@@ -12,7 +12,7 @@ export function ThemeToggle({ theme }: { theme: string }) {
       disabled={pending}
       aria-label={next === "dark" ? "Ativar tema escuro" : "Ativar tema claro"}
       title={next === "dark" ? "Tema escuro" : "Tema claro"}
-      className="rounded-md p-2 text-stone-600 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800"
+      className="grid size-10 place-items-center rounded-full border border-stone-200 bg-white text-stone-600 transition-colors hover:text-brand-700 dark:border-white/10 dark:bg-white/[0.04] dark:text-stone-300 dark:hover:text-brand-400"
       onClick={() => {
         document.documentElement.classList.toggle("dark", next === "dark");
         start(async () => {

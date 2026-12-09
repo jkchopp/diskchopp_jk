@@ -64,7 +64,7 @@ export default async function DriverPage({ searchParams }: { searchParams: Promi
           const phone = (t.contactPhone ?? "").replace(/\D/g, "");
           const active = t.status === "planned" || t.status === "in_progress";
           return (
-            <li key={t.id} className={`rounded-lg border bg-white p-4 shadow-sm dark:bg-stone-900 ${active ? "border-stone-200 dark:border-stone-700" : "border-green-300 opacity-75"}`}>
+            <li key={t.id} className={`rounded-2xl border bg-white p-4 shadow-sm dark:bg-stone-900 ${active ? "border-stone-200 dark:border-stone-700" : "border-green-300 opacity-75"}`}>
               <div className="mb-1 flex items-center gap-2">
                 <span className="flex size-7 items-center justify-center rounded-full bg-brand-700 text-sm font-bold text-white">{i + 1}</span>
                 <Badge tone="amber">{TASK_KIND_LABEL[t.kind as TaskKind] ?? t.kind}</Badge>

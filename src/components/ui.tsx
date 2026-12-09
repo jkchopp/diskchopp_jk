@@ -7,15 +7,15 @@ export function cx(...c: (string | false | null | undefined)[]) {
 }
 
 export const inputCls =
-  "block w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm shadow-sm placeholder:text-stone-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30 focus:outline-none disabled:bg-stone-100 aria-[invalid=true]:border-red-500 dark:border-stone-700 dark:bg-stone-900 dark:disabled:bg-stone-800";
+  "block w-full rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-sm placeholder:text-stone-400 transition-colors focus:border-brand-500 focus:bg-white focus:ring-4 focus:ring-brand-500/15 focus:outline-none disabled:opacity-60 aria-[invalid=true]:border-red-500 dark:border-white/[0.08] dark:bg-white/[0.04] dark:placeholder:text-stone-500 dark:focus:bg-white/[0.06]";
 
 const btnBase =
-  "inline-flex items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500";
+  "inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500";
 export const btnVariants = {
-  primary: "bg-brand-700 text-white hover:bg-brand-800",
-  secondary: "border border-stone-300 bg-white text-stone-800 hover:bg-stone-100 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100 dark:hover:bg-stone-800",
+  primary: "btn-brand",
+  secondary: "border border-stone-200 bg-white text-stone-800 hover:border-stone-300 hover:bg-stone-50 dark:border-white/10 dark:bg-white/[0.04] dark:text-stone-100 dark:hover:bg-white/[0.08]",
   danger: "bg-red-700 text-white hover:bg-red-800",
-  ghost: "text-stone-700 hover:bg-stone-100 dark:text-stone-200 dark:hover:bg-stone-800",
+  ghost: "text-stone-700 hover:bg-stone-200/60 dark:text-stone-200 dark:hover:bg-white/[0.06]",
 };
 export type BtnVariant = keyof typeof btnVariants;
 export const btnCls = (v: BtnVariant = "primary", extra?: string) => cx(btnBase, btnVariants[v], extra);
@@ -26,9 +26,9 @@ export function LinkButton({ variant = "secondary", className, ...p }: Component
 
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{title}</h1>
+        <h1 className="text-2xl font-bold tracking-tight sm:text-[28px]">{title}</h1>
         {subtitle ? <p className="mt-1 text-sm text-stone-600 dark:text-stone-400">{subtitle}</p> : null}
       </div>
       {actions ? <div className="no-print flex flex-wrap gap-2">{actions}</div> : null}
@@ -38,31 +38,31 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
 
 export function Card({ title, actions, children, className }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={cx("rounded-lg border border-stone-200 bg-white shadow-sm dark:border-stone-800 dark:bg-stone-900", className)}>
+    <section className={cx("surface", className)}>
       {title || actions ? (
-        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 px-4 py-3 dark:border-stone-800">
-          {title ? <h2 className="text-sm font-semibold">{title}</h2> : <span />}
+        <header className="flex flex-wrap items-center justify-between gap-2 px-5 pt-4 pb-1">
+          {title ? <h2 className="text-base font-semibold tracking-tight">{title}</h2> : <span />}
           {actions}
         </header>
       ) : null}
-      <div className="p-4">{children}</div>
+      <div className="p-5">{children}</div>
     </section>
   );
 }
 
 const tones = {
-  gray: "bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-200",
-  blue: "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200",
-  green: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200",
-  yellow: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
-  red: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200",
-  purple: "bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200",
+  gray: "bg-stone-100 text-stone-700 ring-stone-200 dark:bg-white/[0.06] dark:text-stone-200 dark:ring-white/10",
+  blue: "bg-blue-50 text-blue-800 ring-blue-200 dark:bg-blue-500/10 dark:text-blue-200 dark:ring-blue-400/20",
+  green: "bg-emerald-50 text-emerald-800 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-200 dark:ring-emerald-400/20",
+  yellow: "bg-brand-50 text-brand-800 ring-brand-200 dark:bg-brand-500/10 dark:text-brand-200 dark:ring-brand-400/20",
+  red: "bg-red-50 text-red-800 ring-red-200 dark:bg-red-500/10 dark:text-red-200 dark:ring-red-400/20",
+  purple: "bg-violet-50 text-violet-800 ring-violet-200 dark:bg-violet-500/10 dark:text-violet-200 dark:ring-violet-400/20",
 } as const;
 const toneAlias: Record<string, keyof typeof tones> = { neutral: "gray", info: "blue", success: "green", warning: "yellow", danger: "red" };
 export type Tone = keyof typeof tones;
 
 export function Badge({ tone = "gray", children }: { tone?: Tone | string; children: ReactNode }) {
-  return <span className={cx("inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap", tones[(tone as Tone) in tones ? (tone as Tone) : (toneAlias[tone] ?? "gray")])}>{children}</span>;
+  return <span className={cx("inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ring-1 ring-inset", tones[(tone as Tone) in tones ? (tone as Tone) : (toneAlias[tone] ?? "gray")])}>{children}</span>;
 }
 
 export function StatusBadge({ labels, tones: toneMap, value }: { labels: Record<string, string>; tones?: Record<string, string>; value: string | null | undefined }) {
@@ -77,21 +77,21 @@ export function Money({ cents, className }: { cents: number | null | undefined; 
 
 export function Table({ head, children, empty, foot }: { head: ReactNode[]; children: ReactNode; empty?: boolean; foot?: ReactNode }) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-900">
-      <table className="min-w-full divide-y divide-stone-200 text-sm dark:divide-stone-800">
-        <thead className="bg-stone-50 text-left text-xs font-semibold tracking-wide text-stone-600 uppercase dark:bg-stone-950 dark:text-stone-400">
-          <tr>
+    <div className="surface overflow-x-auto">
+      <table className="min-w-full text-sm">
+        <thead className="text-left text-xs font-medium text-stone-500 dark:text-stone-400">
+          <tr className="border-b border-stone-200/80 dark:border-white/[0.06]">
             {head.map((h, i) => (
-              <th key={i} scope="col" className="px-3 py-2 whitespace-nowrap">
+              <th key={i} scope="col" className="px-4 py-3 whitespace-nowrap">
                 {h}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
+        <tbody className="divide-y divide-stone-100 dark:divide-white/[0.05] [&>tr]:transition-colors [&>tr:hover]:bg-stone-50 dark:[&>tr:hover]:bg-white/[0.03]">
           {empty ? (
             <tr>
-              <td colSpan={head.length} className="px-3 py-8 text-center text-stone-500">
+              <td colSpan={head.length} className="px-4 py-10 text-center text-stone-500 dark:text-stone-400">
                 Nenhum registro encontrado.
               </td>
             </tr>
@@ -99,7 +99,7 @@ export function Table({ head, children, empty, foot }: { head: ReactNode[]; chil
             children
           )}
         </tbody>
-        {foot ? <tfoot className="bg-stone-50 font-semibold dark:bg-stone-950">{foot}</tfoot> : null}
+        {foot ? <tfoot className="border-t border-stone-200/80 font-semibold dark:border-white/[0.06]">{foot}</tfoot> : null}
       </table>
     </div>
   );
@@ -107,7 +107,7 @@ export function Table({ head, children, empty, foot }: { head: ReactNode[]; chil
 
 export function Td({ children, className, num, colSpan }: { children?: ReactNode; className?: string; num?: boolean; colSpan?: number }) {
   return (
-    <td colSpan={colSpan} className={cx("px-3 py-2 align-top", num && "text-right tabular whitespace-nowrap", className)}>
+    <td colSpan={colSpan} className={cx("px-4 py-3 align-top", num && "text-right tabular whitespace-nowrap", className)}>
       {children}
     </td>
   );
@@ -116,14 +116,17 @@ export function Td({ children, className, num, colSpan }: { children?: ReactNode
 export function Stat({ label, value, hint, href }: { label: string; value: ReactNode; hint?: ReactNode; href?: string }) {
   const body = (
     <>
-      <div className="text-xs font-medium text-stone-500 uppercase dark:text-stone-400">{label}</div>
-      <div className="mt-1 text-xl font-semibold tabular">{value}</div>
-      {hint ? <div className="mt-1 text-xs text-stone-500 dark:text-stone-400">{hint}</div> : null}
+      <div className="flex items-center gap-2 text-sm font-medium text-stone-500 dark:text-stone-400">
+        <span className="size-1.5 rounded-full bg-brand-600 shadow-[0_0_10px_2px_rgb(232_80_2/0.6)]" aria-hidden />
+        {label}
+      </div>
+      <div className="mt-3 text-[26px] leading-none font-bold tracking-tight tabular">{value}</div>
+      {hint ? <div className="mt-2 text-xs text-stone-500 dark:text-stone-400">{hint}</div> : null}
     </>
   );
-  const cls = "block rounded-lg border border-stone-200 bg-white p-4 shadow-sm dark:border-stone-800 dark:bg-stone-900";
+  const cls = "surface block p-5";
   return href ? (
-    <Link href={href} className={cx(cls, "hover:border-brand-400 focus-visible:border-brand-500")}>
+    <Link href={href} className={cx(cls, "transition-colors hover:border-brand-400/60 focus-visible:border-brand-500 dark:hover:border-brand-500/40")}>
       {body}
     </Link>
   ) : (
@@ -165,7 +168,7 @@ export function FilterBar({ children, action }: { children: ReactNode; action: s
 
 export function FilterField({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <label className="flex flex-col gap-1 text-xs font-medium text-stone-600 dark:text-stone-400">
+    <label className="flex flex-col gap-1.5 text-xs font-medium text-stone-600 dark:text-stone-400">
       {label}
       {children}
     </label>
@@ -173,18 +176,18 @@ export function FilterField({ label, children }: { label: string; children: Reac
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <p className="rounded-md border border-dashed border-stone-300 p-6 text-center text-sm text-stone-500 dark:border-stone-700">{children}</p>;
+  return <p className="rounded-2xl border border-dashed border-stone-300 p-8 text-center text-sm text-stone-500 dark:border-white/10 dark:text-stone-400">{children}</p>;
 }
 
 export function Alert({ tone = "yellow", children }: { tone?: "yellow" | "red" | "blue" | "green"; children: ReactNode }) {
   const c = {
-    yellow: "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100",
-    red: "border-red-300 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-100",
-    blue: "border-blue-300 bg-blue-50 text-blue-900 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-100",
-    green: "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100",
+    yellow: "border-brand-200 bg-brand-50 text-brand-900 dark:border-brand-500/25 dark:bg-brand-500/10 dark:text-brand-100",
+    red: "border-red-200 bg-red-50 text-red-900 dark:border-red-500/25 dark:bg-red-500/10 dark:text-red-100",
+    blue: "border-blue-200 bg-blue-50 text-blue-900 dark:border-blue-500/25 dark:bg-blue-500/10 dark:text-blue-100",
+    green: "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-100",
   }[tone];
   return (
-    <div role={tone === "red" ? "alert" : "status"} className={cx("rounded-md border px-3 py-2 text-sm", c)}>
+    <div role={tone === "red" ? "alert" : "status"} className={cx("rounded-xl border px-4 py-3 text-sm", c)}>
       {children}
     </div>
   );
@@ -207,15 +210,15 @@ export function DL({ items }: { items: [string, ReactNode][] }) {
 
 export function Tabs({ tabs, current, base }: { tabs: { key: string; label: string }[]; current: string; base: string }) {
   return (
-    <nav className="no-print mb-4 flex gap-1 overflow-x-auto border-b border-stone-200 dark:border-stone-800" aria-label="Abas">
+    <nav className="no-print mb-5 flex w-fit max-w-full gap-1 overflow-x-auto rounded-full border border-stone-200 bg-white p-1 dark:border-white/[0.08] dark:bg-white/[0.03]" aria-label="Abas">
       {tabs.map((t) => (
         <Link
           key={t.key}
           href={`${base}${base.includes("?") ? "&" : "?"}tab=${t.key}`}
           aria-current={t.key === current ? "page" : undefined}
           className={cx(
-            "border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap",
-            t.key === current ? "border-brand-600 text-brand-800 dark:text-brand-200" : "border-transparent text-stone-600 hover:text-stone-900 dark:text-stone-400",
+            "rounded-full px-4 py-1.5 text-sm font-medium whitespace-nowrap transition-colors",
+            t.key === current ? "btn-brand" : "text-stone-600 hover:bg-stone-100 hover:text-stone-900 dark:text-stone-400 dark:hover:bg-white/[0.06] dark:hover:text-stone-100",
           )}
         >
           {t.label}

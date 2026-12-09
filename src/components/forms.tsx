@@ -84,7 +84,7 @@ export function Field({ label, name, hint, children, className }: { label: strin
           {err}
         </p>
       ) : hint ? (
-        <p id={`${id}-hint`} className="text-xs text-stone-500">
+        <p id={`${id}-hint`} className="text-xs text-stone-500 dark:text-stone-400">
           {hint}
         </p>
       ) : null}
@@ -136,7 +136,7 @@ export function SelectField({
 export function Checkbox({ label, name, defaultChecked, value }: { label: string; name: string; defaultChecked?: boolean; value?: string }) {
   return (
     <label className="inline-flex items-center gap-2 text-sm">
-      <input type="checkbox" name={name} value={value} defaultChecked={defaultChecked} className="size-4 rounded border-stone-300 accent-brand-700" />
+      <input type="checkbox" name={name} value={value} defaultChecked={defaultChecked} className="size-4 rounded-md border-stone-300 accent-brand-600" />
       {label}
     </label>
   );
@@ -186,8 +186,8 @@ export function ConfirmAction({
       <button type="button" className={btnCls(variant)} onClick={() => ref.current?.showModal()}>
         {label}
       </button>
-      <dialog ref={ref} className="m-auto w-[min(32rem,92vw)] rounded-lg border border-stone-200 bg-white p-0 text-stone-900 shadow-xl backdrop:bg-black/40 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100" aria-label={title}>
-        <ActionForm action={action} className="p-5" onSuccess={() => ref.current?.close()} redirectTo={redirectTo}>
+      <dialog ref={ref} className="m-auto w-[min(32rem,92vw)] rounded-3xl border border-stone-200 bg-white p-0 text-stone-900 shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm dark:border-white/10 dark:bg-stone-900 dark:text-stone-100" aria-label={title}>
+        <ActionForm action={action} className="p-6" onSuccess={() => ref.current?.close()} redirectTo={redirectTo}>
           <h2 className="text-lg font-semibold">{title}</h2>
           {description ? <div className="text-sm text-stone-600 dark:text-stone-300">{description}</div> : null}
           {Object.entries(hidden).map(([k, v]) => (
