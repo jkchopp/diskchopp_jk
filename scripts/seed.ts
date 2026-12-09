@@ -12,6 +12,18 @@ async function main() {
     throw new Error("Seed de demonstração bloqueado em produção.");
   }
   const url = process.env.MIGRATION_DATABASE_URL ?? process.env.DATABASE_URL!;
+  if (process.argv.includes("--if-empty")) {
+    const { Pool } = await import("pg");
+    const isLocal = /localhost|127\.0\.0\.1/.test(url);
+    const pool = new Pool({ connectionString: url, max: 1, ssl: isLocal ? undefined : { rejectUnauthorized: false } });
+    const { rows } = await pool.query("select to_regclass('app.company_settings') is not null as has_table");
+    const populated = rows[0].has_table ? (await pool.query("select count(*)::int as n from app.company_settings")).rows[0].n > 0 : false;
+    await pool.end();
+    if (populated) {
+      console.log("Banco já populado; seed ignorado (--if-empty).");
+      return;
+    }
+  }
   const { resetDatabase, seedBase, DEMO_USERS, DEMO_PASSWORD } = await import("../src/server/seed");
   const { seedDemoOrders } = await import("../src/server/seed-demo");
   await resetDatabase(url);

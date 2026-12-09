@@ -75,7 +75,24 @@ Depois da migration, confira **Advisors → Security**. Avisos sobre tabelas exp
 | `SUPABASE_SECRET_KEY` | secret *preview* (Sensitive) | secret *prod* (Sensitive) | **não** |
 | `GEOCODER_PROVIDER` | `none` | `none` (ou provedor contratado) | não |
 
-`MIGRATION_DATABASE_URL` **não** precisa estar na Vercel: as migrations rodam fora do build.
+**Somente no ambiente Preview**, cadastre também:
+
+| Variável | Valor |
+|---|---|
+| `MIGRATION_DATABASE_URL` | conexão session (5432) do *preview* com o papel dono do schema |
+| `PREVIEW_SEED` | `true` |
+
+Com elas, o build (`scripts/vercel-build.sh`, configurado em `vercel.json`):
+- aplica as migrations a cada deploy de preview;
+- popula com dados fictícios **apenas se o banco estiver vazio**.
+
+Em **Production** essas variáveis não existem: o script só roda `pnpm build`, e as migrations de produção são aplicadas manualmente, com backup prévio.
+
+**Papéis de banco recomendados**, em vez do usuário `postgres`:
+- `diskchopp_owner`: LOGIN, dono do schema, usado só para as migrations;
+- `diskchopp_server`: LOGIN, `NOINHERIT`, membro **apenas** de `diskchopp_app`, usado em `DATABASE_URL`.
+
+No pooler do Supabase, o usuário fica `<papel>.<ref-do-projeto>`.
 
 3. **Deployment Protection**: mantenha *Vercel Authentication* ligada nos previews.
 4. Faça deploy da branch de trabalho. Ela vira um preview com as variáveis de *Preview*.
