@@ -5,10 +5,10 @@ test.describe("Shell e preferências", () => {
   test("cabeçalho com relógio hh:mm:ss, usuário e tema salvo por usuário", async ({ page }) => {
     const errors = collectErrors(page);
     await login(page, "admin@jkchopp.local");
-    await expect(page.locator("header time")).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
-    const t1 = await page.locator("header time").textContent();
+    await expect(page.locator("header time").filter({ visible: true })).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
+    const t1 = await page.locator("header time").filter({ visible: true }).textContent();
     await page.waitForTimeout(1200);
-    expect(await page.locator("header time").textContent()).not.toBe(t1);
+    expect(await page.locator("header time").filter({ visible: true }).textContent()).not.toBe(t1);
     const html = page.locator("html");
     const wasDark = ((await html.getAttribute("class")) ?? "").includes("dark");
     const toggle = page.getByRole("button", { name: /Ativar tema/ });
@@ -35,7 +35,7 @@ test.describe("Fluxo vertical", () => {
     const opts = await sel.locator("option").allTextContents();
     await sel.selectOption({ label: opts.find((o) => o.includes("30 L") && o.includes("Pilsen"))! });
     // Prioridade: exceção da litragem do cliente (R$ 10,0000/L × 30 L = R$ 300,00).
-    await expect(page.getByText("R$ 300,00").first()).toBeVisible();
+    await expect(page.getByText("R$ 300,00").filter({ visible: true }).first()).toBeVisible();
     await page.getByRole("button", { name: /Salvar rascunho/ }).click();
     await page.waitForURL(/\/pedidos\/[0-9a-f-]{36}$/);
     const orderUrl = page.url();

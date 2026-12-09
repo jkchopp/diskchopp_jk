@@ -91,9 +91,9 @@ export function SettingsForm({ s, editable, cnpj }: { s: SettingsView; editable:
               // eslint-disable-next-line @next/next/no-img-element
               <img src={logo || s.logoData!} alt="Logotipo atual" className="h-16 w-auto rounded border bg-white p-1" />
             ) : null}
-            <label className="text-sm">
+            <label className="min-w-0 max-w-full text-sm">
               <span className="mb-1 block font-medium">Logotipo (PNG/JPEG até 300 KB)</span>
-              <input type="file" accept="image/png,image/jpeg" onChange={(e) => onFile(e.target.files?.[0])} className="text-sm" />
+              <input type="file" accept="image/png,image/jpeg" onChange={(e) => onFile(e.target.files?.[0])} className="w-full min-w-0 text-sm" />
             </label>
             <input type="hidden" name="logoData" value={logo} />
             {s.logoData ? <Checkbox label="Remover logotipo" name="removeLogo" /> : null}

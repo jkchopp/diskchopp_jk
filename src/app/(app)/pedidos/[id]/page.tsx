@@ -8,6 +8,7 @@ import { bpsToPercentLabel, formatBRL, formatPerLiter } from "@/domain/money";
 import { PAYMENT_METHOD_LABEL, PAYMENT_STATUS_LABEL } from "@/domain/payments";
 import { PRICE_ORIGIN_LABEL } from "@/domain/pricing";
 import { ConfirmAction } from "@/components/forms";
+import { PdfOptions } from "./pdf-options";
 import { Alert, Badge, Card, DL, LinkButton, Money, PageHeader, StatusBadge, Table, Td } from "@/components/ui";
 import { requirePageCtx } from "@/server/auth/current";
 import { can, type Ctx } from "@/server/context";
@@ -65,9 +66,7 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
         }
         actions={
           <>
-            <a className="inline-flex items-center rounded-full border border-stone-200 bg-white px-4 py-2 text-sm font-semibold hover:bg-stone-50 dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-white/[0.08]" href={`/pedidos/${id}/pdf`} target="_blank" rel="noopener">
-              PDF
-            </a>
+            <PdfOptions orderId={id} />
             {can(ctx, "orders.edit") && !["cancelled", "closed"].includes(status) ? <LinkButton href={`/pedidos/${id}/editar`}>Editar</LinkButton> : null}
             {status === "draft" && can(ctx, "orders.create") ? (
               <ConfirmAction action={confirmOrderAction} label="Confirmar pedido" variant="primary" title="Confirmar pedido" hidden={{ orderId: id }} description="Reserva estoque e equipamentos, cria a cobrança e as tarefas da agenda e congela a fotografia comercial dos itens (marca, litros, custo, preço, descontos, origem e versão da regra)." />

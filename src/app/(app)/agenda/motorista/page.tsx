@@ -81,12 +81,12 @@ export default async function DriverPage({ searchParams }: { searchParams: Promi
               <div className="mt-1 text-sm">{addr ?? <Badge tone="red">endereço pendente — fale com a logística</Badge>}</div>
               <div className="mt-2 flex flex-wrap gap-2">
                 {maps ? (
-                  <a href={maps} target="_blank" rel="noopener noreferrer" className="rounded bg-stone-800 px-3 py-2 text-sm text-white">
+                  <a href={maps} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-full bg-stone-800 px-4 text-sm font-semibold text-white dark:bg-stone-100 dark:text-stone-900">
                     Abrir no mapa
                   </a>
                 ) : null}
                 {phone ? (
-                  <a href={`tel:${phone}`} className="rounded border border-stone-300 px-3 py-2 text-sm dark:border-stone-600">
+                  <a href={`tel:${phone}`} className="inline-flex min-h-11 items-center rounded-full border border-stone-300 px-4 text-sm font-semibold dark:border-stone-600">
                     Ligar {t.contactName ? `(${t.contactName})` : ""}
                   </a>
                 ) : null}

@@ -1,4 +1,5 @@
 import "server-only";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import type { Permission } from "@/domain/permissions";
@@ -24,13 +25,20 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
 /** Para páginas: redireciona ao login sem sessão; 403 sem permissão. */
 export async function requirePageCtx(perm?: Permission | Permission[]): Promise<Ctx> {
   const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  if (!user) redirect(await loginUrl());
   if (user.roleKey === "mfa_pending") redirect("/mfa");
   if (perm) {
     const list = Array.isArray(perm) ? perm : [perm];
     if (!list.some((p) => user.permissions.includes(p))) redirect("/sem-permissao");
   }
   return { user };
+}
+
+/** Login que retorna à tela pedida (acesso direto, recarga ou sessão expirada). */
+async function loginUrl() {
+  const path = (await headers()).get("x-pathname") ?? "";
+  const ok = path.startsWith("/") && !path.startsWith("//") && !path.includes("\\") && !path.startsWith("/login");
+  return ok && path !== "/" ? `/login?next=${encodeURIComponent(path)}` : "/login";
 }
 
 /** Para Server Actions e rotas de API: lança erro em vez de redirecionar. */

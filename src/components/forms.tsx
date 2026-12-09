@@ -57,7 +57,19 @@ export function ActionForm({
     <ErrorsCtx.Provider value={(state && !state.ok && state.fieldErrors) || {}}>
       <form ref={ref} action={formAction} className={cx("space-y-3", className)} noValidate>
         {idempotent ? <input type="hidden" name="idempotencyKey" value={key} /> : null}
-        {state && !state.ok ? <Alert tone="red">{state.error}</Alert> : null}
+        {state && !state.ok ? (
+          <Alert tone="red">
+            {state.error}
+            {state.code === "auth_required" ? (
+              <>
+                {" "}
+                <a href={`/login?next=${encodeURIComponent(typeof location === "undefined" ? "/" : location.pathname)}`} className="font-semibold underline">
+                  Entrar novamente
+                </a>
+              </>
+            ) : null}
+          </Alert>
+        ) : null}
         {state && state.ok && state.message ? <Alert tone="green">{state.message}</Alert> : null}
         {children}
       </form>
@@ -186,7 +198,7 @@ export function ConfirmAction({
       <button type="button" className={btnCls(variant)} onClick={() => ref.current?.showModal()}>
         {label}
       </button>
-      <dialog ref={ref} className="m-auto w-[min(32rem,92vw)] rounded-3xl border border-stone-200 bg-white p-0 text-stone-900 shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm dark:border-white/10 dark:bg-stone-900 dark:text-stone-100" aria-label={title}>
+      <dialog ref={ref} className="m-auto max-h-[calc(100dvh-2rem)] w-[min(32rem,92vw)] overflow-y-auto overscroll-contain rounded-3xl border border-stone-200 bg-white p-0 text-stone-900 shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm dark:border-white/10 dark:bg-stone-900 dark:text-stone-100" aria-label={title}>
         <ActionForm action={action} className="p-6" onSuccess={() => ref.current?.close()} redirectTo={redirectTo}>
           <h2 className="text-lg font-semibold">{title}</h2>
           {description ? <div className="text-sm text-stone-600 dark:text-stone-300">{description}</div> : null}

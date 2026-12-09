@@ -13,7 +13,11 @@ const securityHeaders = [
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
 ];
 
+// Versão do build: muda a cada implantação e força a atualização do service worker.
+const BUILD_VERSION = (process.env.VERCEL_GIT_COMMIT_SHA ?? "").slice(0, 12) || `local-${Date.now().toString(36)}`;
+
 const nextConfig: NextConfig = {
+  env: { NEXT_PUBLIC_BUILD_VERSION: BUILD_VERSION },
   cacheComponents: false,
   partialPrefetching: false,
   poweredByHeader: false,

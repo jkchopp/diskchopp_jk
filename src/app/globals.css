@@ -52,6 +52,50 @@ body {
   /* Brilho laranja difuso no topo, como nas referências. */
   background-image: radial-gradient(60rem 30rem at 85% -10%, rgb(232 80 2 / 0.08), transparent 60%);
   background-attachment: fixed;
+  /* Laterais do iPhone/Android em paisagem (entalhe). */
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+  -webkit-tap-highlight-color: transparent;
+}
+/* Celular: fundo fixo causa repintura a cada rolagem. */
+@media (max-width: 1023px) {
+  body {
+    background-attachment: scroll;
+  }
+}
+/* Diálogo aberto: a página atrás não rola. */
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+dialog.drawer[open] {
+  animation: drawer-in 0.18s ease-out;
+}
+@keyframes drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.drawer[open] {
+    animation: none;
+  }
+}
+/* fieldset tem largura mínima = conteúdo por padrão e estoura a tela no celular. */
+fieldset {
+  min-width: 0;
+}
+input[type="file"] {
+  max-width: 100%;
+}
+/* Textos longos (nomes, endereços, e-mails) quebram em vez de empurrar a tela. */
+main :where(p, dd, dt, li, h1, h2, h3, td, span, a) {
+  overflow-wrap: anywhere;
+}
+/* Campo focado não fica escondido sob barras fixas/teclado. */
+input,
+select,
+textarea {
+  scroll-margin-block: 6rem;
 }
 .dark body {
   background-image:
@@ -88,6 +132,66 @@ body {
   .nav-section::after {
     content: "";
     @apply h-px flex-1 bg-stone-200 dark:bg-white/10;
+  }
+}
+
+/* Tabelas no celular: cada linha vira um cartão com "Coluna: valor". */
+@media (max-width: 639px) {
+  .rtable {
+    overflow-x: visible;
+  }
+  .rtable table,
+  .rtable tbody,
+  .rtable tfoot,
+  .rtable tr,
+  .rtable td {
+    display: block;
+    width: 100%;
+  }
+  .rtable thead {
+    display: none;
+  }
+  .rtable tr {
+    padding: 0.75rem 1rem;
+  }
+  .rtable td {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.2rem 0;
+    text-align: right;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .rtable td > * {
+    min-width: 0;
+  }
+  .rtable td[data-label]::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    max-width: 45%;
+    text-align: left;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--color-stone-500);
+  }
+  /* 1ª coluna: título do cartão. */
+  .rtable tbody td:first-child {
+    display: block;
+    text-align: left;
+    font-weight: 600;
+    padding-bottom: 0.35rem;
+  }
+  .rtable tbody td:first-child::before {
+    display: none;
+  }
+  .rtable td:empty {
+    display: none;
+  }
+  .rtable td[colspan] {
+    display: block;
+    text-align: center;
   }
 }
 

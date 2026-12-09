@@ -43,7 +43,7 @@ export class ConflictError extends AppError {
 
 export type ActionResult<T = undefined> =
   | { ok: true; data: T; message?: string }
-  | { ok: false; error: string; fieldErrors?: Record<string, string> };
+  | { ok: false; error: string; fieldErrors?: Record<string, string>; code?: string };
 
 const PG_MESSAGES: Record<string, string> = {
   "23505": "Registro duplicado: já existe um cadastro com estes dados.",
@@ -55,8 +55,8 @@ const PG_MESSAGES: Record<string, string> = {
 };
 
 /** Converte qualquer erro em resposta segura, sem expor detalhes internos. */
-export function toActionError(err: unknown): { ok: false; error: string; fieldErrors?: Record<string, string> } {
-  if (err instanceof AppError) return { ok: false, error: err.message, fieldErrors: err.fieldErrors };
+export function toActionError(err: unknown): { ok: false; error: string; fieldErrors?: Record<string, string>; code?: string } {
+  if (err instanceof AppError) return { ok: false, error: err.message, fieldErrors: err.fieldErrors, code: err.code };
   const e = err as { code?: string; cause?: { code?: string }; constraint?: string };
   const code = e?.code ?? e?.cause?.code;
   if (code && PG_MESSAGES[code]) return { ok: false, error: PG_MESSAGES[code] };

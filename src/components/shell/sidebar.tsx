@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useRef, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { cx } from "../ui";
 import { NAV, type NavSection } from "./nav";
@@ -50,20 +51,52 @@ export function NavLinks({ allowed, onNavigate }: { allowed: string[]; onNavigat
   );
 }
 
-export function MobileMenu({ allowed }: { allowed: string[] }) {
+/** Gaveta lateral (celular e tablet em retrato): fecha ao escolher, com Esc, no fundo ou ao trocar de tela. */
+export function MobileMenu({ allowed, children }: { allowed: string[]; children?: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const path = usePathname();
+  const close = () => ref.current?.close();
+  useEffect(() => {
+    ref.current?.close();
+  }, [path]);
   return (
-    <details className="group lg:hidden">
-      <summary className="list-none rounded-full p-2 hover:bg-stone-200/60 dark:hover:bg-white/[0.06]" aria-label="Abrir menu">
-        <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
+    <>
+      <button
+        type="button"
+        onClick={() => ref.current?.showModal()}
+        aria-label="Abrir menu"
+        aria-haspopup="dialog"
+        aria-controls="menu-principal"
+        className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-stone-200/60 lg:hidden dark:hover:bg-white/[0.06]"
+      >
+        <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden>
           <path d="M4 7h16M4 12h16M4 17h10" />
         </svg>
-      </summary>
-      <div className="surface absolute inset-x-3 top-16 z-40 max-h-[75vh] overflow-y-auto p-3 shadow-2xl">
-        <NavLinks
-          allowed={allowed}
-          onNavigate={() => document.querySelectorAll("details[open]").forEach((d) => d.removeAttribute("open"))}
-        />
-      </div>
-    </details>
+      </button>
+      <dialog
+        ref={ref}
+        id="menu-principal"
+        aria-label="Menu principal"
+        className="drawer fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-[min(20rem,88vw)] max-w-none overflow-hidden border-r border-stone-200 bg-white p-0 text-stone-900 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-[2px] dark:border-white/10 dark:bg-stone-900 dark:text-stone-100"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) close(); // toque no fundo escurecido
+        }}
+      >
+        <div className="flex h-full flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
+          <div className="flex items-center justify-between px-4 pt-3">
+            <span className="text-sm font-extrabold tracking-wide">DISK CHOPP</span>
+            <button type="button" onClick={close} aria-label="Fechar menu" className="grid size-11 place-items-center rounded-full hover:bg-stone-100 dark:hover:bg-white/[0.06]">
+              <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden>
+                <path d="M6 6l12 12M18 6 6 18" />
+              </svg>
+            </button>
+          </div>
+          {children}
+          <nav className="flex-1 overflow-y-auto overscroll-contain px-3 pb-4" aria-label="Seções">
+            <NavLinks allowed={allowed} onNavigate={close} />
+          </nav>
+        </div>
+      </dialog>
+    </>
   );
 }

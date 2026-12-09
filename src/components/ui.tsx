@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { ComponentProps, ReactNode } from "react";
+import { Children, cloneElement, Fragment, isValidElement, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { formatBRL } from "@/domain/money";
 
 export function cx(...c: (string | false | null | undefined)[]) {
@@ -7,10 +7,10 @@ export function cx(...c: (string | false | null | undefined)[]) {
 }
 
 export const inputCls =
-  "block w-full rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-sm placeholder:text-stone-400 transition-colors focus:border-brand-500 focus:bg-white focus:ring-4 focus:ring-brand-500/15 focus:outline-none disabled:opacity-60 aria-[invalid=true]:border-red-500 dark:border-white/[0.08] dark:bg-white/[0.04] dark:placeholder:text-stone-500 dark:focus:bg-white/[0.06]";
+  "block w-full rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-sm pointer-coarse:min-h-11 pointer-coarse:text-base placeholder:text-stone-400 transition-colors focus:border-brand-500 focus:bg-white focus:ring-4 focus:ring-brand-500/15 focus:outline-none disabled:opacity-60 aria-[invalid=true]:border-red-500 dark:border-white/[0.08] dark:bg-white/[0.04] dark:placeholder:text-stone-500 dark:focus:bg-white/[0.06]";
 
 const btnBase =
-  "inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500";
+  "inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition-all pointer-coarse:min-h-11 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500";
 export const btnVariants = {
   primary: "btn-brand",
   secondary: "border border-stone-200 bg-white text-stone-800 hover:border-stone-300 hover:bg-stone-50 dark:border-white/10 dark:bg-white/[0.04] dark:text-stone-100 dark:hover:bg-white/[0.08]",
@@ -75,9 +75,44 @@ export function Money({ cents, className }: { cents: number | null | undefined; 
   return <span className={cx("tabular whitespace-nowrap", cents < 0 && "text-red-700 dark:text-red-400", className)}>{formatBRL(cents)}</span>;
 }
 
-export function Table({ head, children, empty, foot }: { head: ReactNode[]; children: ReactNode; empty?: boolean; foot?: ReactNode }) {
+/** Texto simples de um cabeçalho (rótulo das células no modo cartão do celular). */
+function headText(h: ReactNode): string {
+  if (typeof h === "string" || typeof h === "number") return String(h);
+  if (Array.isArray(h)) return h.map(headText).join("");
+  if (isValidElement<{ children?: ReactNode }>(h)) return headText(h.props.children);
+  return "";
+}
+
+type TdProps = { children?: ReactNode; className?: string; num?: boolean; colSpan?: number; label?: string };
+
+/** Injeta o rótulo da coluna em cada <Td> das linhas (ordem das colunas, considerando colSpan). */
+function labelRows(children: ReactNode, labels: string[]): ReactNode {
+  return Children.map(children, (row) => {
+    if (!isValidElement<{ children?: ReactNode }>(row) || row.type !== "tr") return row;
+    let col = 0;
+    // Células dentro de fragmentos condicionais (<>…</>) contam como colunas normais.
+    const flat = (nodes: ReactNode): ReactNode[] =>
+      Children.toArray(nodes).flatMap((n) => (isValidElement<{ children?: ReactNode }>(n) && n.type === Fragment ? flat(n.props.children) : [n]));
+    const cells = flat(row.props.children).map((cell) => {
+      if (!isValidElement<TdProps>(cell)) return cell;
+      const span = cell.props.colSpan ?? 1;
+      const label = span > 1 ? "" : (labels[col] ?? "");
+      col += span;
+      return cell.type === Td && cell.props.label === undefined ? cloneElement(cell as ReactElement<TdProps>, { label }) : cell;
+    });
+    return cloneElement(row, {}, cells);
+  });
+}
+
+/**
+ * Tabela padrão. Em telas estreitas (< 640 px) vira cartões: cada linha é um bloco e
+ * cada célula mostra o nome da coluna. `stack={false}` mantém a grade com rolagem
+ * interna (só a tabela rola, nunca a página).
+ */
+export function Table({ head, children, empty, foot, stack = true }: { head: ReactNode[]; children: ReactNode; empty?: boolean; foot?: ReactNode; stack?: boolean }) {
+  const labels = head.map(headText);
   return (
-    <div className="surface overflow-x-auto">
+    <div className={cx("surface max-w-full overflow-x-auto overscroll-x-contain", stack && "rtable")}>
       <table className="min-w-full text-sm">
         <thead className="text-left text-xs font-medium text-stone-500 dark:text-stone-400">
           <tr className="border-b border-stone-200/80 dark:border-white/[0.06]">
@@ -95,19 +130,21 @@ export function Table({ head, children, empty, foot }: { head: ReactNode[]; chil
                 Nenhum registro encontrado.
               </td>
             </tr>
+          ) : stack ? (
+            labelRows(children, labels)
           ) : (
             children
           )}
         </tbody>
-        {foot ? <tfoot className="border-t border-stone-200/80 font-semibold dark:border-white/[0.06]">{foot}</tfoot> : null}
+        {foot ? <tfoot className="border-t border-stone-200/80 font-semibold dark:border-white/[0.06]">{stack ? labelRows(foot, labels) : foot}</tfoot> : null}
       </table>
     </div>
   );
 }
 
-export function Td({ children, className, num, colSpan }: { children?: ReactNode; className?: string; num?: boolean; colSpan?: number }) {
+export function Td({ children, className, num, colSpan, label }: TdProps) {
   return (
-    <td colSpan={colSpan} className={cx("px-4 py-3 align-top", num && "text-right tabular whitespace-nowrap", className)}>
+    <td colSpan={colSpan} data-label={label || undefined} className={cx("px-4 py-3 align-top", num && "text-right tabular whitespace-nowrap", className)}>
       {children}
     </td>
   );

@@ -38,7 +38,7 @@ export function ExecutionForm({ id, status, notes }: { id: string; status: strin
           { value: "cancelled", label: "Cancelado" },
         ]}
       />
-      <TextField label="Observações da execução" name="executionNotes" defaultValue={notes} className="min-w-56 flex-1" />
+      <TextField label="Observações da execução" name="executionNotes" defaultValue={notes} className="w-full min-w-0 flex-1 sm:min-w-56" />
       <SubmitButton variant="secondary">Atualizar</SubmitButton>
     </ActionForm>
   );

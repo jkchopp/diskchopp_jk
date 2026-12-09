@@ -24,15 +24,15 @@ export function PaymentForm({
   return (
     <ActionForm action={registerPaymentAction} resetOnSuccess>
       <input type="hidden" name="orderId" value={orderId} />
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2 sm:grid-cols-4">
         <TextField label="Valor (R$)" name="amount" inputMode="decimal" defaultValue={openCents > 0 ? centsToInput(openCents) : ""} required />
         <SelectField label="Forma" name="method" value={method} onChange={(e) => setMethod(e.target.value)} options={Object.entries(PAYMENT_METHOD_LABEL).map(([value, label]) => ({ value, label }))} />
         <SelectField key={method} label="Conta" name="accountId" defaultValue={def} options={accounts.map((a) => ({ value: a.id, label: a.name }))} />
         <TextField label="Data do recebimento" name="receivedOn" type="date" defaultValue={todayISO()} max={todayISO()} required />
         {method === "credit" ? <TextField label="Parcelas" name="installments" type="number" min={1} max={24} defaultValue="1" /> : null}
-        <TextField label="Referência (ex.: id PIX, NSU)" name="reference" className="col-span-2" />
+        <TextField label="Referência (ex.: id PIX, NSU)" name="reference" className="min-[400px]:col-span-2" />
         {lines.length ? (
-          <SelectField label="Alocar primeiro na consignação" name="consignmentLineId" placeholder="Automático (mais antigo primeiro)" options={lines.map((l) => ({ value: l.id, label: l.label }))} className="col-span-2" />
+          <SelectField label="Alocar primeiro na consignação" name="consignmentLineId" placeholder="Automático (mais antigo primeiro)" options={lines.map((l) => ({ value: l.id, label: l.label }))} className="min-[400px]:col-span-2" />
         ) : null}
       </div>
       <p className="text-xs text-stone-500">
@@ -50,7 +50,7 @@ export function ConsignmentEventForm({ lineId, pending, canPay }: { lineId: stri
     <ActionForm action={consignmentEventAction} resetOnSuccess className="rounded-md border border-dashed border-stone-300 p-3 dark:border-stone-700">
       <input type="hidden" name="lineId" value={lineId} />
       <input type="hidden" name="correction" value={correction ? "1" : "0"} />
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2 sm:grid-cols-4">
         <div className="flex flex-col gap-1">
           <label className="text-sm font-medium" htmlFor={`k-${lineId}`}>
             Movimento
@@ -63,11 +63,11 @@ export function ConsignmentEventForm({ lineId, pending, canPay }: { lineId: stri
           </select>
         </div>
         <TextField label={correction ? "Quantidade a estornar" : `Quantidade (pendente: ${pending})`} name="quantity" type="number" min={1} required />
-        <TextField label="Condição / observação" name="condition" className="col-span-2" />
-        <label className="col-span-2 flex items-center gap-2 text-sm">
+        <TextField label="Condição / observação" name="condition" className="min-[400px]:col-span-2" />
+        <label className="min-[400px]:col-span-2 flex items-center gap-2 text-sm">
           <input type="checkbox" className="accent-brand-700" checked={correction} onChange={(e) => setCorrection(e.target.checked)} /> Correção (estorno auditado de lançamento anterior)
         </label>
-        {correction ? <TextField label="Motivo da correção" name="reason" required className="col-span-2" /> : null}
+        {correction ? <TextField label="Motivo da correção" name="reason" required className="min-[400px]:col-span-2" /> : null}
       </div>
       <SubmitButton pendingLabel="Registrando…">Registrar</SubmitButton>
       {canPay ? <p className="text-xs text-stone-500">Para receber o consumo agora, use “Registrar recebimento” escolhendo esta linha: o valor é lançado uma única vez no financeiro.</p> : null}

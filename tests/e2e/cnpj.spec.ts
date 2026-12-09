@@ -31,7 +31,7 @@ test.describe("Consulta de CNPJ no pedido", () => {
     const sel = page.locator("select").first();
     const opts = await sel.locator("option").allTextContents();
     await sel.selectOption({ label: opts.find((o) => o.includes("30 L") && o.includes("Pilsen"))! });
-    await expect(page.getByText("R$ 300,00").first()).toBeVisible(); // preço negociado preservado
+    await expect(page.getByText("R$ 300,00").filter({ visible: true }).first()).toBeVisible(); // preço negociado preservado
 
     // Novo CNPJ (filial fictícia, colado em minúsculas/alfanumérico também aceito).
     await page.goto("/pedidos/novo");

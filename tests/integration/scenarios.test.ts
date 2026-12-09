@@ -308,6 +308,14 @@ describe("Boleto + PDF aberto pela logística", () => {
     expect(text).toContain("Tocar a campainha");
     expect(text).not.toContain("SEGREDO-INTERNO");
     expect(pdf.bytes.subarray(0, 5).toString()).toBe("%PDF-");
+    // Padrão: A4, duas vias (JK CHOPP e cliente), laranja econômico.
+    expect(text).toContain("1ª VIA — JK CHOPP");
+    expect(text).toContain("2ª VIA — CLIENTE");
+    expect(pdf.bytes.toString("latin1")).toMatch(/MediaBox \[0 0 595\.28 841\.89\]/);
+    const single = await renderOrderPdf(logistics, orderId, { copies: 1, color: "pb" });
+    expect(single.text).not.toContain("VIA —");
+    expect(single.filename).toMatch(/-pb\.pdf$/);
+    expect(single.bytes.length).toBeLessThan(pdf.bytes.length);
     // Outro entregador, sem tarefa no pedido, não abre o PDF.
     await expect(renderOrderPdf(logistics2, orderId)).rejects.toBeInstanceOf(NotFoundError);
   });

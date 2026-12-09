@@ -29,16 +29,18 @@ export default async function RoutesPage({ searchParams }: { searchParams: Promi
         subtitle="Cálculo próprio: respeita janelas obrigatórias, depois proximidade (distância em linha reta × 1,3). Sem dependência de API externa; endereços sem coordenadas ficam pendentes."
       />
       <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
-        <Link href={`/agenda/rotas?date=${addDays(date, -1)}&driver=${selected?.id ?? ""}`} aria-label="Dia anterior" className="px-2 text-lg">
+        <Link href={`/agenda/rotas?date=${addDays(date, -1)}&driver=${selected?.id ?? ""}`} aria-label="Dia anterior" className="grid size-11 place-items-center rounded-full border border-stone-200 text-lg dark:border-white/10">
           ‹
         </Link>
         <strong>{formatDateBR(date)}</strong>
-        <Link href={`/agenda/rotas?date=${addDays(date, 1)}&driver=${selected?.id ?? ""}`} aria-label="Próximo dia" className="px-2 text-lg">
+        <Link href={`/agenda/rotas?date=${addDays(date, 1)}&driver=${selected?.id ?? ""}`} aria-label="Próximo dia" className="grid size-11 place-items-center rounded-full border border-stone-200 text-lg dark:border-white/10">
           ›
         </Link>
-        <span className="mx-2">|</span>
+        <span className="mx-1 hidden sm:inline" aria-hidden>
+          |
+        </span>
         {driverList.map((d) => (
-          <Link key={d.id} href={`/agenda/rotas?date=${date}&driver=${d.id}`} aria-current={d.id === selected?.id ? "page" : undefined} className={d.id === selected?.id ? "font-semibold" : "underline"}>
+          <Link key={d.id} href={`/agenda/rotas?date=${date}&driver=${d.id}`} aria-current={d.id === selected?.id ? "page" : undefined} className={d.id === selected?.id ? "btn-brand inline-flex min-h-11 items-center rounded-full px-4 font-semibold" : "inline-flex min-h-11 items-center rounded-full border border-stone-200 px-4 dark:border-white/10"}>
             {d.name}
           </Link>
         ))}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { boletoDueDate, PAYMENT_METHOD_LABEL, simulateCredit, simulateDebit, type CreditPolicy, type PaymentMethod } from "@/domain/payments";
 import { computeOrderTotals, DISCOUNT_BASE_LABEL, TotalsError, type DiscountBase, type OrderTotals } from "@/domain/order-totals";
 import { priceFromBasis, PRICE_ORIGIN_LABEL, type CustomerKind, type Modality, type PriceBasis } from "@/domain/pricing";
@@ -180,6 +180,12 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
   const router = useRouter();
   const [o, setO] = useState<OrderState>(initial);
   const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("dados");
+  const tabIndex = TABS.findIndex((t) => t.key === tab);
+  const stepsRef = useRef<HTMLDivElement>(null);
+  const goTo = (key: (typeof TABS)[number]["key"]) => {
+    setTab(key);
+    stepsRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  };
   const [customer, setCustomer] = useState<Customer | null>(initialCustomer);
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [avail, setAvail] = useState<{ variantId: string; available: number; requested: number; after: number; shortage: number }[]>([]);
@@ -288,7 +294,35 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
       ) : null}
       {itemsLocked ? <Alert tone="blue">Pedido já expedido: produtos, preços e equipamentos ficam travados. Registre consumo/devolução ou cancele com devolução.</Alert> : null}
 
-      <div role="tablist" aria-label="Seções do pedido" className="flex gap-1 overflow-x-auto border-b border-stone-200 dark:border-stone-800">
+      {/* Celular: indicador compacto de etapa; telas maiores: abas. O estado do pedido fica no formulário (trocar de etapa ou girar a tela não perde nada). */}
+      <div ref={stepsRef} className="scroll-mt-20 sm:hidden">
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-sm font-semibold" aria-live="polite">
+            Etapa {tabIndex + 1} de {TABS.length} · {TABS[tabIndex].label.replace(/^\d+\.\s*/, "")}
+          </p>
+          {totals ? (
+            <p className="text-right text-xs text-stone-500 dark:text-stone-400">
+              Total <Money cents={totals.dueTotalCents} className="block text-sm font-semibold text-stone-900 dark:text-stone-100" />
+            </p>
+          ) : null}
+        </div>
+        <div className="mt-2 grid grid-cols-5 gap-1.5" role="tablist" aria-label="Etapas do pedido">
+          {TABS.map((t, i) => (
+            <button
+              key={t.key}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.key}
+              aria-label={t.label}
+              onClick={() => goTo(t.key)}
+              className="flex min-h-11 items-center"
+            >
+              <span className={cx("h-1.5 w-full rounded-full", i <= tabIndex ? "bg-brand-600" : "bg-stone-300 dark:bg-white/15")} />
+            </button>
+          ))}
+        </div>
+      </div>
+      <div role="tablist" aria-label="Seções do pedido" className="hidden gap-1 overflow-x-auto border-b border-stone-200 sm:flex dark:border-stone-800">
         {TABS.map((t) => (
           <button
             key={t.key}
@@ -296,7 +330,7 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
             type="button"
             aria-selected={tab === t.key}
             onClick={() => setTab(t.key)}
-            className={cx("border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap", tab === t.key ? "border-brand-600 text-brand-800 dark:text-brand-200" : "border-transparent text-stone-600 dark:text-stone-400")}
+            className={cx("min-h-11 border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap", tab === t.key ? "border-brand-600 text-brand-800 dark:text-brand-200" : "border-transparent text-stone-600 dark:text-stone-400")}
           >
             {t.label}
           </button>
@@ -319,11 +353,11 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
                 const av = avail.find((a) => a.variantId === it.variantId);
                 const below = t && it.modality === "sale" && t.margin.marginBps !== null && t.margin.marginBps < options.minMarginBps;
                 return (
-                  <div key={i} className="rounded-2xl border border-stone-200 bg-white p-3 dark:border-white/[0.06] dark:bg-stone-900">
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-6">
-                      <div className="col-span-2 sm:col-span-3">
+                  <div key={i} data-item-row className="rounded-2xl border border-stone-200 bg-white p-3 dark:border-white/[0.06] dark:bg-stone-900">
+                    <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2 sm:grid-cols-6">
+                      <div className="min-[400px]:col-span-2 sm:col-span-3">
                         <Lbl>Produto e litragem</Lbl>
-                        <select disabled={itemsLocked} className={inputCls} value={it.variantId} onChange={(e) => setItem(i, { variantId: e.target.value, manual: null })} aria-invalid={Boolean(fe[`items.${i}.variantId`])}>
+                        <select aria-label={`Produto e litragem — item ${i + 1}`} disabled={itemsLocked} className={inputCls} value={it.variantId} onChange={(e) => setItem(i, { variantId: e.target.value, manual: null })} aria-invalid={Boolean(fe[`items.${i}.variantId`])}>
                           <option value="">Selecione…</option>
                           {options.variants.map((vv) => (
                             <option key={vv.id} value={vv.id}>
@@ -334,7 +368,7 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
                       </div>
                       <div>
                         <Lbl>Modalidade</Lbl>
-                        <select disabled={itemsLocked} className={inputCls} value={it.modality} onChange={(e) => setItem(i, { modality: e.target.value as Modality })}>
+                        <select aria-label={`Modalidade — item ${i + 1}`} disabled={itemsLocked} className={inputCls} value={it.modality} onChange={(e) => setItem(i, { modality: e.target.value as Modality })}>
                           {Object.entries(MODALITY_LABEL).map(([k, l]) => (
                             <option key={k} value={k}>
                               {l}
@@ -355,7 +389,7 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
                       </div>
                     </div>
                     {v && it.modality !== "bonus" ? (
-                      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-6">
+                      <div className="mt-2 grid grid-cols-1 min-[400px]:grid-cols-2 gap-2 sm:grid-cols-6">
                         <div>
                           <Lbl>R$ por litro</Lbl>
                           <MoneyInput
@@ -375,7 +409,7 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
                             onChange={(val) => setItem(i, { manual: val === null ? null : { basis: "barrel", value: val } })}
                           />
                         </div>
-                        <div className="col-span-2 flex flex-wrap items-end gap-2 text-xs">
+                        <div className="min-[400px]:col-span-2 flex flex-wrap items-end gap-2 text-xs">
                           <Badge tone={pr?.origin === "missing" ? "red" : pr?.origin === "manual" ? "yellow" : "blue"}>Origem: {PRICE_ORIGIN_LABEL[(pr?.origin ?? "missing") as keyof typeof PRICE_ORIGIN_LABEL]}</Badge>
                           {it.manual && !itemsLocked ? (
                             <button type="button" className="text-brand-800 underline dark:text-brand-200" onClick={() => setItem(i, { manual: null, manualReason: null })}>
@@ -383,7 +417,7 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
                             </button>
                           ) : null}
                         </div>
-                        <div className="col-span-2 text-right text-sm">
+                        <div className="min-[400px]:col-span-2 text-right text-sm">
                           <div className="text-xs text-stone-500">{it.modality === "consignment" ? "Potencial (cobra só o consumido)" : "Total do item"}</div>
                           <div className="font-semibold">{formatBRL(t?.lineCents ?? 0)}</div>
                           <div className="text-xs text-stone-500">
@@ -493,8 +527,8 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
             <section className="space-y-3">
               <p className="text-sm text-stone-600 dark:text-stone-400">Cada serviço gera tarefa na agenda e, se cobrado, entra no total uma única vez.</p>
               {services.map((s, i) => (
-                <div key={i} className="grid grid-cols-2 gap-2 rounded-2xl border border-stone-200 bg-white p-3 sm:grid-cols-6 dark:border-white/[0.06] dark:bg-stone-900">
-                  <div className="col-span-2">
+                <div key={i} className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2 rounded-2xl border border-stone-200 bg-white p-3 sm:grid-cols-6 dark:border-white/[0.06] dark:bg-stone-900">
+                  <div className="min-[400px]:col-span-2">
                     <Lbl>Serviço</Lbl>
                     <select
                       className={inputCls}
@@ -535,7 +569,7 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
                     <Lbl>Data</Lbl>
                     <input type="date" className={inputCls} value={s.scheduledDate ?? ""} onChange={(e) => setSvc(i, { scheduledDate: e.target.value || null })} />
                   </div>
-                  <div className="col-span-2">
+                  <div className="min-[400px]:col-span-2">
                     <Lbl>Equipamento vinculado</Lbl>
                     <select className={inputCls} value={s.equipmentId ?? ""} onChange={(e) => setSvc(i, { equipmentId: e.target.value || null })}>
                       <option value="">—</option>
@@ -546,14 +580,14 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
                       ))}
                     </select>
                   </div>
-                  <div className="col-span-2 sm:col-span-3">
+                  <div className="min-[400px]:col-span-2 sm:col-span-3">
                     <Lbl>Descrição</Lbl>
                     <input className={inputCls} value={s.description ?? ""} onChange={(e) => setSvc(i, { description: e.target.value })} />
                   </div>
                   <label className="flex items-end gap-2 pb-2 text-sm">
                     <input type="checkbox" className="accent-brand-700" checked={s.charged} onChange={(e) => setSvc(i, { charged: e.target.checked })} /> Cobrar
                   </label>
-                  <div className="col-span-2 flex items-end justify-end sm:col-span-6">
+                  <div className="min-[400px]:col-span-2 flex items-end justify-end sm:col-span-6">
                     <button type="button" className={btnCls("ghost", "text-red-700")} onClick={() => set("services", services.filter((_, j) => j !== i))}>
                       Remover
                     </button>
@@ -577,7 +611,7 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
                 const due = p.method === "boleto" && p.boleto?.issueDate ? (() => { try { return boletoDueDate(p.boleto!.issueDate, p.boleto!.days); } catch { return null; } })() : null;
                 return (
                   <div key={i} className="space-y-2 rounded-2xl border border-stone-200 bg-white p-3 dark:border-white/[0.06] dark:bg-stone-900">
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2 sm:grid-cols-4">
                       <div>
                         <Lbl>Forma</Lbl>
                         <select
@@ -649,7 +683,7 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
                       </p>
                     ) : null}
                     {p.method === "boleto" && p.boleto ? (
-                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                      <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2 sm:grid-cols-4">
                         <div>
                           <Lbl>Emissão</Lbl>
                           <input type="date" className={inputCls} value={p.boleto.issueDate} onChange={(e) => setPlan(i, { boleto: { ...p.boleto!, issueDate: e.target.value } })} />
@@ -662,17 +696,17 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
                           <Lbl>Vencimento</Lbl>
                           <input type="date" className={inputCls} value={p.boleto.dueDateOverride ?? due ?? ""} onChange={(e) => setPlan(i, { boleto: { ...p.boleto!, dueDateOverride: e.target.value === due ? null : e.target.value } })} />
                         </div>
-                        <div className="col-span-2 sm:col-span-4">
+                        <div className="min-[400px]:col-span-2 sm:col-span-4">
                           <Lbl>Código / linha digitável</Lbl>
                           <input className={inputCls} value={p.boleto.code ?? ""} onChange={(e) => setPlan(i, { boleto: { ...p.boleto!, code: e.target.value } })} />
                         </div>
                         {p.boleto.dueDateOverride ? (
-                          <div className="col-span-2 sm:col-span-4">
+                          <div className="min-[400px]:col-span-2 sm:col-span-4">
                             <Lbl>Motivo do ajuste de vencimento (exige autorização)</Lbl>
                             <input className={inputCls} value={p.boleto.overrideReason ?? ""} onChange={(e) => setPlan(i, { boleto: { ...p.boleto!, overrideReason: e.target.value } })} />
                           </div>
                         ) : null}
-                        <p className="col-span-2 text-xs text-stone-500 sm:col-span-4">A baixa ocorre somente com o recebimento confirmado.</p>
+                        <p className="min-[400px]:col-span-2 text-xs text-stone-500 sm:col-span-4">A baixa ocorre somente com o recebimento confirmado.</p>
                       </div>
                     ) : null}
                     {fe[`paymentPlan.${i}`] || fe[`paymentPlan.${i}.boleto`] ? <p className="text-xs text-red-700">{fe[`paymentPlan.${i}`] ?? fe[`paymentPlan.${i}.boleto`]}</p> : null}
@@ -736,11 +770,26 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
               </dl>
             ) : null}
           </div>
-          <button type="button" onClick={save} disabled={saving} aria-busy={saving} className={btnCls("primary", "w-full")}>
+          <button type="button" onClick={save} disabled={saving} aria-busy={saving} className={btnCls("primary", "hidden w-full lg:inline-flex")}>
             {saving ? "Salvando…" : o.id ? "Salvar alterações" : "Salvar rascunho"}
           </button>
           <p className="text-xs text-stone-500">O rascunho só simula estoque. A confirmação (na tela do pedido) reserva estoque e equipamentos e congela os preços.</p>
         </aside>
+      </div>
+
+      {/* Celular e tablet: Voltar / Avançar / Salvar sempre ao alcance, acima do teclado. */}
+      <div className="no-print sticky bottom-0 z-20 -mx-3 border-t border-stone-200 bg-stone-100/95 px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] backdrop-blur sm:-mx-6 sm:px-6 lg:hidden dark:border-white/10 dark:bg-stone-950/95">
+        <div className="flex items-center gap-2">
+          <button type="button" className={btnCls("secondary", "min-h-11 px-3")} disabled={tabIndex === 0} onClick={() => goTo(TABS[Math.max(0, tabIndex - 1)].key)}>
+            <span aria-hidden>‹</span> Voltar
+          </button>
+          <button type="button" className={btnCls("secondary", "min-h-11 px-3")} disabled={tabIndex === TABS.length - 1} onClick={() => goTo(TABS[Math.min(TABS.length - 1, tabIndex + 1)].key)}>
+            Avançar <span aria-hidden>›</span>
+          </button>
+          <button type="button" onClick={save} disabled={saving} aria-busy={saving} aria-label={saving ? "Salvando" : o.id ? "Salvar alterações" : "Salvar rascunho"} className={btnCls("primary", "min-h-11 flex-1 px-3 whitespace-nowrap")}>
+            {saving ? "Salvando…" : "Salvar"}
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -811,8 +860,8 @@ function MainTab({
         {fe.customerId ? <p className="mt-1 text-xs text-red-700">{fe.customerId}</p> : null}
       </div>
 
-      <div className="grid grid-cols-2 gap-3 rounded-2xl border border-stone-200 bg-white p-3 sm:grid-cols-4 dark:border-white/[0.06] dark:bg-stone-900">
-        <h3 className="col-span-2 text-sm font-semibold sm:col-span-4">Pedido e evento {customer?.kind === "fixed" ? "(opcional para ponto fixo)" : ""}</h3>
+      <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-3 rounded-2xl border border-stone-200 bg-white p-3 sm:grid-cols-4 dark:border-white/[0.06] dark:bg-stone-900">
+        <h3 className="min-[400px]:col-span-2 text-sm font-semibold sm:col-span-4">Pedido e evento {customer?.kind === "fixed" ? "(opcional para ponto fixo)" : ""}</h3>
         <div>
           <Lbl>Data do pedido</Lbl>
           <input type="date" className={inputCls} value={o.orderDate} onChange={(e) => set("orderDate", e.target.value)} />
@@ -829,15 +878,15 @@ function MainTab({
           <Lbl>Término</Lbl>
           <input type="time" className={inputCls} value={o.eventEnd ?? ""} onChange={(e) => set("eventEnd", e.target.value || null)} />
         </div>
-        <div className="col-span-2 sm:col-span-4">
+        <div className="min-[400px]:col-span-2 sm:col-span-4">
           <Lbl>Local do evento</Lbl>
           <input className={inputCls} value={o.eventLocation ?? ""} onChange={(e) => set("eventLocation", e.target.value)} />
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 rounded-2xl border border-stone-200 bg-white p-3 sm:grid-cols-6 dark:border-white/[0.06] dark:bg-stone-900">
-        <h3 className="col-span-2 text-sm font-semibold sm:col-span-6">Endereço de entrega (fotografado no pedido)</h3>
-        <div className="col-span-2 sm:col-span-3">
+      <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-3 rounded-2xl border border-stone-200 bg-white p-3 sm:grid-cols-6 dark:border-white/[0.06] dark:bg-stone-900">
+        <h3 className="min-[400px]:col-span-2 text-sm font-semibold sm:col-span-6">Endereço de entrega (fotografado no pedido)</h3>
+        <div className="min-[400px]:col-span-2 sm:col-span-3">
           <Lbl>Rua</Lbl>
           <input className={inputCls} value={a.street ?? ""} onChange={(e) => setA("street", e.target.value)} />
         </div>
@@ -845,15 +894,15 @@ function MainTab({
           <Lbl>Número</Lbl>
           <input className={inputCls} value={a.number ?? ""} onChange={(e) => setA("number", e.target.value)} />
         </div>
-        <div className="col-span-2">
+        <div className="min-[400px]:col-span-2">
           <Lbl>Complemento</Lbl>
           <input className={inputCls} value={a.complement ?? ""} onChange={(e) => setA("complement", e.target.value)} />
         </div>
-        <div className="col-span-2">
+        <div className="min-[400px]:col-span-2">
           <Lbl>Bairro</Lbl>
           <input className={inputCls} value={a.district ?? ""} onChange={(e) => setA("district", e.target.value)} />
         </div>
-        <div className="col-span-2">
+        <div className="min-[400px]:col-span-2">
           <Lbl>Cidade</Lbl>
           <input className={inputCls} value={a.city ?? ""} onChange={(e) => setA("city", e.target.value)} />
         </div>
@@ -875,8 +924,8 @@ function MainTab({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 rounded-2xl border border-stone-200 bg-white p-3 sm:grid-cols-4 dark:border-white/[0.06] dark:bg-stone-900">
-        <h3 className="col-span-2 text-sm font-semibold sm:col-span-4">Entrega, recolha e contato</h3>
+      <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-3 rounded-2xl border border-stone-200 bg-white p-3 sm:grid-cols-4 dark:border-white/[0.06] dark:bg-stone-900">
+        <h3 className="min-[400px]:col-span-2 text-sm font-semibold sm:col-span-4">Entrega, recolha e contato</h3>
         <div>
           <Lbl>Data de entrega</Lbl>
           <input type="date" className={inputCls} value={o.deliveryDate ?? ""} onChange={(e) => set("deliveryDate", e.target.value || null)} />
@@ -916,7 +965,7 @@ function MainTab({
           <Lbl>Telefone no local</Lbl>
           <input inputMode="tel" className={inputCls} value={o.onsiteContactPhone ?? ""} onChange={(e) => set("onsiteContactPhone", e.target.value)} />
         </div>
-        {o.eventDate && !o.pickupDate ? <p className="col-span-2 text-xs text-stone-500 sm:col-span-4">Sem data de recolha: assume-se o dia seguinte ao evento ({addDays(o.eventDate, 1).split("-").reverse().join("/")}).</p> : null}
+        {o.eventDate && !o.pickupDate ? <p className="min-[400px]:col-span-2 text-xs text-stone-500 sm:col-span-4">Sem data de recolha: assume-se o dia seguinte ao evento ({addDays(o.eventDate, 1).split("-").reverse().join("/")}).</p> : null}
       </div>
     </section>
   );
@@ -1009,7 +1058,7 @@ function QuickCustomer({ onPick, onCancel, cnpjPerms }: { onPick: (c: Customer) 
 
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2 sm:grid-cols-3">
         <div>
           <Lbl htmlFor="quick-kind">Tipo</Lbl>
           <select id="quick-kind" className={inputCls} value={draft.kind} onChange={(e) => up({ kind: e.target.value })}>
@@ -1034,7 +1083,7 @@ function QuickCustomer({ onPick, onCancel, cnpjPerms }: { onPick: (c: Customer) 
         </div>
         <TaxIdInput value={draft.document} onChange={(v) => up({ document: v })} kind={isPj ? "cnpj" : "cpf"} id="quick-document" error={fieldErr.document} />
         {isPj ? (
-          <div className="col-span-2 sm:col-span-3">
+          <div className="min-[400px]:col-span-2 sm:col-span-3">
             <CnpjLookup
               taxId={draft.document}
               perms={cnpjPerms}
@@ -1280,8 +1329,8 @@ function EquipmentTab({
         Itens individuais. Temporário: reservado da entrega à recolha. Fixo no cliente: mantém a custódia até a retirada formal (gera tarefa de retirada quando solicitada). A reserva é validada no servidor na confirmação.
       </p>
       {eqs.map((e, i) => (
-        <div key={i} className="grid grid-cols-2 gap-2 rounded-2xl border border-stone-200 bg-white p-3 sm:grid-cols-6 dark:border-white/[0.06] dark:bg-stone-900">
-          <div className="col-span-2">
+        <div key={i} className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2 rounded-2xl border border-stone-200 bg-white p-3 sm:grid-cols-6 dark:border-white/[0.06] dark:bg-stone-900">
+          <div className="min-[400px]:col-span-2">
             <Lbl>Equipamento</Lbl>
             <select disabled={locked} className={inputCls} value={e.equipmentId} onChange={(ev) => setEq(i, { equipmentId: ev.target.value })}>
               <option value="">Selecione…</option>
@@ -1299,7 +1348,7 @@ function EquipmentTab({
               <option value="fixed">Fixo no cliente</option>
             </select>
           </div>
-          <div className="col-span-2">
+          <div className="min-[400px]:col-span-2">
             <Lbl>Local</Lbl>
             <input disabled={locked} className={inputCls} value={e.location ?? ""} onChange={(ev) => setEq(i, { location: ev.target.value })} />
           </div>
@@ -1314,7 +1363,7 @@ function EquipmentTab({
               ))}
             </select>
           </div>
-          <div className="col-span-2 flex flex-wrap items-center gap-2 sm:col-span-6">
+          <div className="min-[400px]:col-span-2 flex flex-wrap items-center gap-2 sm:col-span-6">
             <button type="button" disabled={!e.equipmentId} className={btnCls("secondary")} onClick={() => check(i, e)}>
               Verificar disponibilidade
             </button>

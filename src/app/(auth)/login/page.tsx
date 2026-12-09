@@ -11,14 +11,16 @@ export const metadata: Metadata = { title: "Entrar" };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; ok?: string }> }) {
   const sp = await searchParams;
-  if (await getCurrentUser()) redirect("/");
+  const next = sp.next && sp.next.startsWith("/") && !sp.next.startsWith("//") && !sp.next.includes("\\") ? sp.next : "";
+  if (await getCurrentUser()) redirect(next || "/");
   const demo = demoModeEnabled();
   return (
     <div className="space-y-4">
       <h2 className="text-lg font-semibold">Entrar</h2>
+      {next && sp.ok !== "senha" ? <Alert tone="blue">Entre para continuar. Se a sessão expirou, você volta para a mesma tela.</Alert> : null}
       {sp.ok === "senha" ? <Alert tone="green">Senha definida. Entre com seu e-mail e a nova senha.</Alert> : null}
       <ActionForm action={loginAction} idempotent={false}>
-        <input type="hidden" name="next" value={sp.next ?? ""} />
+        <input type="hidden" name="next" value={next} />
         <TextField label="E-mail" name="email" type="email" autoComplete="username" required autoFocus />
         <TextField label="Senha" name="password" type="password" autoComplete="current-password" required />
         <SubmitButton className="w-full" pendingLabel="Entrando…">

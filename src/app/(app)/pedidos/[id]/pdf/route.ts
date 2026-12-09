@@ -1,15 +1,15 @@
 import { NextResponse } from "next/server";
 import { requireActionCtx } from "@/server/auth/current";
 import { AppError } from "@/server/errors";
-import { renderOrderPdf } from "@/server/pdf/order-pdf";
+import { parsePdfOptions, renderOrderPdf } from "@/server/pdf/order-pdf";
 
 /** PDF protegido: exige sessão e autorização de leitura do pedido (RLS). */
-export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Pedido inválido" }, { status: 400 });
   try {
     const ctx = await requireActionCtx();
-    const pdf = await renderOrderPdf(ctx, id);
+    const pdf = await renderOrderPdf(ctx, id, parsePdfOptions(new URL(req.url).searchParams));
     return new NextResponse(new Uint8Array(pdf.bytes), {
       headers: {
         "Content-Type": "application/pdf",

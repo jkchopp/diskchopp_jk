@@ -4,6 +4,7 @@ import type { RegistryInfo } from "@/domain/registry";
 import { formatDateTimeBR } from "@/domain/dates";
 import { centsToInput } from "@/domain/money";
 import { ConfirmAction } from "@/components/forms";
+import { InstallApp } from "@/components/pwa/install-app";
 import { Badge, Card, PageHeader, Pagination, Table, Tabs, Td } from "@/components/ui";
 import { requirePageCtx } from "@/server/auth/current";
 import { can, type Ctx } from "@/server/context";
@@ -35,6 +36,12 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   return (
     <>
       <PageHeader title="Configurações" subtitle="Alterações são registradas na auditoria com usuário, data e valores anteriores." />
+      <Card title="Aplicativo no celular e tablet" className="mb-4">
+        <p className="mb-3 text-sm text-stone-600 dark:text-stone-400">
+          Instale o DISK CHOPP na tela inicial para abrir em tela cheia. Os dados continuam no servidor: sem internet, nada é salvo nem exibido.
+        </p>
+        <InstallApp variant="settings" />
+      </Card>
       <Tabs base="/configuracoes" current={tab} tabs={tabs} />
       {tab === "empresa" ? <Company ctx={ctx} /> : null}
       {tab === "contas" ? <Accounts ctx={ctx} /> : null}
@@ -172,7 +179,7 @@ async function Users({ ctx }: { ctx: Ctx }) {
               <div className="flex flex-wrap gap-1">
                 <details>
                   <summary className="cursor-pointer text-sm underline">Editar</summary>
-                  <div className="mt-2 min-w-[40rem]">
+                  <div className="mt-2 w-full sm:min-w-[40rem]">
                     <UserForm roles={roleOpts} u={{ id: u.id, name: u.name, email: u.email, sector: u.sector ?? "", jobTitle: u.jobTitle ?? "", roleId: u.roleId }} />
                   </div>
                 </details>

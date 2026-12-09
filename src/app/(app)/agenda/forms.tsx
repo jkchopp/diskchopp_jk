@@ -64,7 +64,7 @@ export function CompleteTask({ id, visit }: { id: string; visit?: boolean }) {
 export function FixAddress({ id, address }: { id: string; address: { street?: string; number?: string; district?: string; city?: string; state?: string; lat?: number | null; lng?: number | null } }) {
   return (
     <ConfirmAction action={fixAddressAction} label="Corrigir endereço" variant="secondary" confirmLabel="Salvar" title="Corrigir endereço da parada" hidden={{ id }}>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2">
         <TextField label="Logradouro" name="street" defaultValue={address.street} />
         <TextField label="Número" name="number" defaultValue={address.number} />
         <TextField label="Bairro" name="district" defaultValue={address.district} />

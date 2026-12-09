@@ -71,7 +71,7 @@ export function CountSheet({ countId, lines, editable }: { countId: string; line
               <div className={`text-center text-sm font-semibold ${div ? "text-red-700 dark:text-red-400" : "text-stone-500"}`} aria-live="polite">
                 {div === null ? "—" : div === 0 ? "OK" : `${div > 0 ? "+" : ""}${div}`}
               </div>
-              <label className="col-span-2 text-sm sm:col-span-1">
+              <label className="min-[400px]:col-span-2 text-sm sm:col-span-1">
                 <span className="sr-only">Justificativa — {l.label}</span>
                 <input name={`just_${l.id}`} defaultValue={l.justification} disabled={!editable} placeholder={div ? "Justificativa obrigatória" : "Justificativa"} className={inputCls} />
               </label>
