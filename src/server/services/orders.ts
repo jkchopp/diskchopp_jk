@@ -30,7 +30,7 @@ import {
   type Address,
 } from "../db/schema";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
-import { digits, ilikeTerm, loadSettings, once, pageParams, parseInput, zCents, zOptDate, zOptUuid, zText, zTime, type Settings } from "./common";
+import { digits, ilikeTerm, loadSettings, once, pageParams, parseInput, zCents, zOptDate, zOptUuid, zText, zTime, type Settings, q } from "./common";
 import { releaseReservation, reserveEquipment } from "./equipment";
 import { orderDueSql, orderFinance, orderPaidSql } from "./ledger";
 import { quotePrices } from "./products";
@@ -1050,7 +1050,7 @@ export async function listOrders(ctx: Ctx, f: OrderFilters) {
     if (f.payment === "paid") conds.push(sql`${due} > 0 and ${paid} >= ${due}`);
     if (f.payment === "pending") conds.push(sql`${paid} < ${due}`);
     if (f.consignmentPending) {
-      conds.push(sql`exists (select 1 from app.consignment_lines c where c.order_id = ${orders.id} and c.delivered > c.consumed + c.returned_ok + c.returned_loss)`);
+      conds.push(sql`exists (select 1 from app.consignment_lines c where c.order_id = ${q(orders.id)} and c.delivered > c.consumed + c.returned_ok + c.returned_loss)`);
     }
     const where = conds.length ? and(...conds) : undefined;
     const [{ total }] = await tx.select({ total: sql<number>`count(*)::int` }).from(orders).innerJoin(customers, eq(customers.id, orders.customerId)).where(where);
@@ -1075,7 +1075,7 @@ export async function listOrders(ctx: Ctx, f: OrderFilters) {
         consignedPotentialCents: orders.consignedPotentialCents,
         chargedCents: due,
         paidCents: paid,
-        consignmentPending: sql<number>`coalesce((select sum(c.delivered - c.consumed - c.returned_ok - c.returned_loss) from app.consignment_lines c where c.order_id = ${orders.id}),0)::int`,
+        consignmentPending: sql<number>`coalesce((select sum(c.delivered - c.consumed - c.returned_ok - c.returned_loss) from app.consignment_lines c where c.order_id = ${q(orders.id)}),0)::int`,
         driverName: users.name,
       })
       .from(orders)

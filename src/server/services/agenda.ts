@@ -7,7 +7,7 @@ import { can, requireAny, requirePerm, type Ctx } from "../context";
 import { withUser, type Tx } from "../db/client";
 import { agendaTasks, consignmentLines, customerInteractions, customers, equipment, orderEquipment, orderItems, orders, products, routes, users, type Address } from "../db/schema";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
-import { loadSettings, parseInput, zOptUuid, zText, zTime } from "./common";
+import { loadSettings, parseInput, zOptUuid, zText, zTime, q } from "./common";
 
 export interface AgendaFilters {
   from: string;
@@ -316,7 +316,7 @@ export async function listDrivers(ctx: Ctx) {
   requireAny(ctx, ["agenda.view", "agenda.edit"]);
   return withUser(ctx.user.id, async (tx) =>
     tx
-      .select({ id: users.id, name: users.name, roleKey: sql<string>`(select key from app.roles r where r.id = ${users.roleId})` })
+      .select({ id: users.id, name: users.name, roleKey: sql<string>`(select key from app.roles r where r.id = ${q(users.roleId)})` })
       .from(users)
       .where(eq(users.status, "active"))
       .orderBy(asc(users.name)),

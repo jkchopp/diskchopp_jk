@@ -21,7 +21,7 @@ import {
   users,
 } from "../db/schema";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
-import { loadSettings, parseInput, zText } from "./common";
+import { loadSettings, parseInput, zText, q } from "./common";
 import { postMovement } from "./stock";
 
 const eventSchema = z.object({
@@ -93,7 +93,7 @@ export async function registerConsignmentEvent(ctx: Ctx, input: unknown) {
         // Correção: reduz as cobranças de consumo ainda em aberto, da mais recente para a mais antiga.
         let toReduce = line.unitCents * -d.quantity;
         const list = await tx
-          .select({ c: charges, paid: sql<number>`coalesce((select sum(pa.amount_cents) from app.payment_allocations pa where pa.charge_id = ${charges.id}),0)::int` })
+          .select({ c: charges, paid: sql<number>`coalesce((select sum(pa.amount_cents) from app.payment_allocations pa where pa.charge_id = ${q(charges.id)}),0)::int` })
           .from(charges)
           .where(and(eq(charges.consignmentLineId, line.id), sql`${charges.cancelledAt} is null`))
           .orderBy(sql`${charges.createdAt} desc`)
@@ -158,8 +158,8 @@ export async function listConsignments(ctx: Ctx, f: ConsignmentFilters = {}) {
         customerName: customers.name,
         brand: products.brand,
         productName: products.name,
-        chargedCents: sql<number>`coalesce((select sum(c.amount_cents) from app.charges c where c.consignment_line_id = ${consignmentLines.id} and c.cancelled_at is null),0)::int`,
-        paidCents: sql<number>`coalesce((select sum(pa.amount_cents) from app.payment_allocations pa join app.charges c on c.id = pa.charge_id where c.consignment_line_id = ${consignmentLines.id} and c.cancelled_at is null),0)::int`,
+        chargedCents: sql<number>`coalesce((select sum(c.amount_cents) from app.charges c where c.consignment_line_id = ${q(consignmentLines.id)} and c.cancelled_at is null),0)::int`,
+        paidCents: sql<number>`coalesce((select sum(pa.amount_cents) from app.payment_allocations pa join app.charges c on c.id = pa.charge_id where c.consignment_line_id = ${q(consignmentLines.id)} and c.cancelled_at is null),0)::int`,
       })
       .from(consignmentLines)
       .innerJoin(orders, eq(orders.id, consignmentLines.orderId))

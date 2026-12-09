@@ -1,10 +1,11 @@
+import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 /**
  * CSP com nonce por requisição (scripts) e proteção de origem para métodos
  * que alteram estado em rotas /api (Server Actions já comparam Origin × Host).
  */
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const method = request.method.toUpperCase();
   if (request.nextUrl.pathname.startsWith("/api/") && !["GET", "HEAD", "OPTIONS"].includes(method)) {
     const origin = request.headers.get("origin");
@@ -35,7 +36,24 @@ export function proxy(request: NextRequest) {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("Content-Security-Policy", csp);
-  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  let response = NextResponse.next({ request: { headers: requestHeaders } });
+
+  // Supabase: renova o token de sessão (Server Components não gravam cookies).
+  if (process.env.AUTH_PROVIDER === "supabase" && supabase && process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) {
+    const client = createServerClient(supabase, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, {
+      cookies: {
+        getAll: () => request.cookies.getAll(),
+        setAll: (list) => {
+          for (const c of list) request.cookies.set(c.name, c.value);
+          requestHeaders.set("cookie", request.cookies.toString());
+          response = NextResponse.next({ request: { headers: requestHeaders } });
+          for (const c of list) response.cookies.set(c.name, c.value, c.options);
+        },
+      },
+    });
+    await client.auth.getUser().catch(() => null);
+  }
+
   response.headers.set("Content-Security-Policy", csp);
   return response;
 }

@@ -31,7 +31,7 @@ import {
   users,
 } from "../db/schema";
 import { balancesTx } from "./stock";
-import { pageParams } from "./common";
+import { pageParams, q } from "./common";
 
 export const VALID_ORDER_STATUSES = ["confirmed", "dispatched", "delivered", "closed"] as const;
 
@@ -82,7 +82,7 @@ export async function dashboard(ctx: Ctx, p: Period) {
       const [rev] = await tx.select({ n: sql<number>`coalesce(sum(${revenueEntries.amountCents}),0)::int` }).from(revenueEntries).where(and(gte(revenueEntries.recognizedOn, p.from), lte(revenueEntries.recognizedOn, p.to)));
       const [cogs] = await tx.select({ n: sql<number>`coalesce(sum(${cogsEntries.costCents}),0)::int` }).from(cogsEntries).where(and(gte(cogsEntries.recognizedOn, p.from), lte(cogsEntries.recognizedOn, p.to)));
       const [cash] = await tx.select({ n: sql<number>`coalesce(sum(${payments.amountCents}),0)::int` }).from(payments).where(and(gte(payments.receivedOn, p.from), lte(payments.receivedOn, p.to)));
-      const paid = sql<number>`coalesce((select sum(pa.amount_cents) from app.payment_allocations pa where pa.charge_id = ${charges.id}),0)`;
+      const paid = sql<number>`coalesce((select sum(pa.amount_cents) from app.payment_allocations pa where pa.charge_id = ${q(charges.id)}),0)`;
       const [rec] = await tx
         .select({
           open: sql<number>`coalesce(sum(greatest(${charges.amountCents} - ${paid},0)),0)::int`,
@@ -126,9 +126,9 @@ export async function dashboard(ctx: Ctx, p: Period) {
     let boletos = { count: 0, openCents: 0 };
     if (showFinance) {
       const [b] = await tx
-        .select({ count: sql<number>`count(*)::int`, openCents: sql<number>`coalesce(sum(${charges.amountCents} - coalesce((select sum(pa.amount_cents) from app.payment_allocations pa where pa.charge_id = ${charges.id}),0)),0)::int` })
+        .select({ count: sql<number>`count(*)::int`, openCents: sql<number>`coalesce(sum(${charges.amountCents} - coalesce((select sum(pa.amount_cents) from app.payment_allocations pa where pa.charge_id = ${q(charges.id)}),0)),0)::int` })
         .from(charges)
-        .where(and(isNull(charges.cancelledAt), sql`${charges.boletoCode} is not null`, sql`${charges.amountCents} > coalesce((select sum(pa.amount_cents) from app.payment_allocations pa where pa.charge_id = ${charges.id}),0)`));
+        .where(and(isNull(charges.cancelledAt), sql`${charges.boletoCode} is not null`, sql`${charges.amountCents} > coalesce((select sum(pa.amount_cents) from app.payment_allocations pa where pa.charge_id = ${q(charges.id)}),0)`));
       boletos = b;
     }
     const bal = can(ctx, "stock.view") || can(ctx, "orders.view") ? await balancesTx(tx) : [];
@@ -181,7 +181,7 @@ export async function salesReport(ctx: Ctx, p: Period & { groupBy: "customer" | 
         orders: sql<number>`count(*)::int`,
         valueCents: sql<number>`coalesce(sum(${orders.dueTotalCents}),0)::int`,
         potentialCents: sql<number>`coalesce(sum(${orders.consignedPotentialCents}),0)::int`,
-        liters: sql<number>`coalesce(sum((select coalesce(sum(i.liters * i.quantity),0) from app.order_items i where i.order_id = ${orders.id} and i.modality = 'sale')),0)::int`,
+        liters: sql<number>`coalesce(sum((select coalesce(sum(i.liters * i.quantity),0) from app.order_items i where i.order_id = ${q(orders.id)} and i.modality = 'sale')),0)::int`,
       })
       .from(orders)
       .innerJoin(customers, eq(customers.id, orders.customerId))
@@ -200,9 +200,9 @@ export async function countsReport(ctx: Ctx) {
         status: stockCounts.status,
         cutoffAt: stockCounts.cutoffAt,
         approvedAt: stockCounts.approvedAt,
-        lines: sql<number>`(select count(*)::int from app.stock_count_lines l where l.count_id = ${stockCounts.id})`,
-        divergent: sql<number>`(select count(*)::int from app.stock_count_lines l where l.count_id = ${stockCounts.id} and l.counted_qty is distinct from l.reference_qty)`,
-        netAdjustment: sql<number>`(select coalesce(sum(l.adjustment_qty),0)::int from app.stock_count_lines l where l.count_id = ${stockCounts.id})`,
+        lines: sql<number>`(select count(*)::int from app.stock_count_lines l where l.count_id = ${q(stockCounts.id)})`,
+        divergent: sql<number>`(select count(*)::int from app.stock_count_lines l where l.count_id = ${q(stockCounts.id)} and l.counted_qty is distinct from l.reference_qty)`,
+        netAdjustment: sql<number>`(select coalesce(sum(l.adjustment_qty),0)::int from app.stock_count_lines l where l.count_id = ${q(stockCounts.id)})`,
       })
       .from(stockCounts)
       .orderBy(desc(stockCounts.number)),

@@ -16,7 +16,7 @@ import {
   users,
 } from "../db/schema";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
-import { once, pageParams, parseInput, zText } from "./common";
+import { once, pageParams, parseInput, zText, q } from "./common";
 
 export interface MovementInput {
   variantId: string;
@@ -67,9 +67,9 @@ export async function balancesTx(tx: Tx, variantIds?: string[]) {
       beerType: products.beerType,
       liters: productVariants.liters,
       status: productVariants.status,
-      physical: sql<number>`coalesce((select sum(m.physical_delta) from app.stock_movements m where m.variant_id = ${productVariants.id}),0)::int`,
-      reserved: sql<number>`coalesce((select sum(m.reserved_delta) from app.stock_movements m where m.variant_id = ${productVariants.id}),0)::int`,
-      atCustomers: sql<number>`coalesce((select sum(c.delivered - c.consumed - c.returned_ok - c.returned_loss) from app.consignment_lines c where c.variant_id = ${productVariants.id}),0)::int`,
+      physical: sql<number>`coalesce((select sum(m.physical_delta) from app.stock_movements m where m.variant_id = ${q(productVariants.id)}),0)::int`,
+      reserved: sql<number>`coalesce((select sum(m.reserved_delta) from app.stock_movements m where m.variant_id = ${q(productVariants.id)}),0)::int`,
+      atCustomers: sql<number>`coalesce((select sum(c.delivered - c.consumed - c.returned_ok - c.returned_loss) from app.consignment_lines c where c.variant_id = ${q(productVariants.id)}),0)::int`,
     })
     .from(productVariants)
     .innerJoin(products, eq(products.id, productVariants.productId))

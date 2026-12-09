@@ -6,18 +6,19 @@ import { and, asc, eq, isNull, sql, type SQL } from "drizzle-orm";
 import { derivePaymentStatus, type PaymentStatus } from "@/domain/payments";
 import type { Tx } from "../db/client";
 import { charges, paymentAllocations, payments } from "../db/schema";
+import { q } from "./common";
 
 /** Total devido (cobranças ativas) por pedido. */
 export const orderDueSql = (orderId: SQL | unknown): SQL<number> =>
-  sql<number>`coalesce((select sum(c.amount_cents) from app.charges c where c.order_id = ${orderId} and c.cancelled_at is null),0)::int`;
+  sql<number>`coalesce((select sum(c.amount_cents) from app.charges c where c.order_id = ${q(orderId)} and c.cancelled_at is null),0)::int`;
 
 /** Total alocado às cobranças ativas do pedido. */
 export const orderPaidSql = (orderId: SQL | unknown): SQL<number> =>
-  sql<number>`coalesce((select sum(pa.amount_cents) from app.payment_allocations pa join app.charges c on c.id = pa.charge_id where c.order_id = ${orderId} and c.cancelled_at is null),0)::int`;
+  sql<number>`coalesce((select sum(pa.amount_cents) from app.payment_allocations pa join app.charges c on c.id = pa.charge_id where c.order_id = ${q(orderId)} and c.cancelled_at is null),0)::int`;
 
 /** Dinheiro efetivamente recebido no pedido (líquido de estornos). */
 export const orderReceivedSql = (orderId: SQL | unknown): SQL<number> =>
-  sql<number>`coalesce((select sum(p.amount_cents) from app.payments p where p.order_id = ${orderId}),0)::int`;
+  sql<number>`coalesce((select sum(p.amount_cents) from app.payments p where p.order_id = ${q(orderId)}),0)::int`;
 
 export interface ChargeView {
   id: string;

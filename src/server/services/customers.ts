@@ -23,7 +23,7 @@ import {
   users,
 } from "../db/schema";
 import { NotFoundError, ValidationError } from "../errors";
-import { digits, ilikeTerm, pageParams, parseInput, zOptDate, zOptUuid, zText, type Page } from "./common";
+import { digits, ilikeTerm, pageParams, parseInput, zOptDate, zOptUuid, zText, type Page, q } from "./common";
 
 const addressSchema = z.object({
   street: zText(200).optional().default(""),
@@ -100,7 +100,7 @@ export async function listCustomers(ctx: Ctx, f: CustomerFilters): Promise<Page<
       .select({
         c: customers,
         ownerName: users.name,
-        openOrders: sql<number>`(select count(*)::int from app.orders o where o.customer_id = ${customers.id} and o.status in ('confirmed','dispatched','delivered'))`,
+        openOrders: sql<number>`(select count(*)::int from app.orders o where o.customer_id = ${q(customers.id)} and o.status in ('confirmed','dispatched','delivered'))`,
       })
       .from(customers)
       .leftJoin(users, eq(users.id, customers.salesOwnerId))
@@ -221,7 +221,7 @@ export async function getCustomer360(ctx: Ctx, id: string) {
     if (can(ctx, "finance.view") || can(ctx, "orders.view")) {
       const [r] = await tx
         .select({
-          open: sql<number>`coalesce(sum(${charges.amountCents} - coalesce((select sum(pa.amount_cents) from app.payment_allocations pa where pa.charge_id = ${charges.id}),0)),0)::int`,
+          open: sql<number>`coalesce(sum(${charges.amountCents} - coalesce((select sum(pa.amount_cents) from app.payment_allocations pa where pa.charge_id = ${q(charges.id)}),0)),0)::int`,
         })
         .from(charges)
         .where(and(eq(charges.customerId, id), isNull(charges.cancelledAt)));

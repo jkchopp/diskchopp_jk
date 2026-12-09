@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { Column, eq, getTableName, is, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { DEFAULT_CREDIT_POLICY, type CreditPolicy } from "@/domain/payments";
 import { isISODate } from "@/domain/dates";
@@ -136,4 +136,14 @@ export type Page<T> = { rows: T[]; total: number; page: number; pageSize: number
 export function pageParams(page?: number, pageSize = 25) {
   const p = Math.max(1, Math.floor(page ?? 1));
   return { page: p, pageSize, offset: (p - 1) * pageSize };
+}
+
+/**
+ * Referência totalmente qualificada a uma coluna ("app"."tabela"."coluna").
+ * Obrigatória em subconsultas correlacionadas: em selects de uma só tabela o
+ * Drizzle emite apenas "coluna", que dentro da subconsulta se ligaria à tabela interna.
+ */
+export function q(col: unknown): SQL | unknown {
+  if (!is(col, Column)) return col;
+  return sql.raw(`"app"."${getTableName(col.table)}"."${col.name}"`);
 }

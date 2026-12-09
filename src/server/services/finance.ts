@@ -19,7 +19,7 @@ import {
   transfers,
 } from "../db/schema";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
-import { once, pageParams, parseInput, zCents, zText } from "./common";
+import { once, pageParams, parseInput, zCents, zText, q } from "./common";
 
 /** Saldo por conta = saldo inicial + entradas − saídas (inclui transferências). */
 export async function accountBalances(ctx: Ctx) {
@@ -28,8 +28,8 @@ export async function accountBalances(ctx: Ctx) {
     const rows = await tx
       .select({
         a: financialAccounts,
-        inflow: sql<number>`coalesce((select sum(m.amount_cents) from app.cash_movements m where m.account_id = ${financialAccounts.id} and m.direction = 'in'),0)::int`,
-        outflow: sql<number>`coalesce((select sum(m.amount_cents) from app.cash_movements m where m.account_id = ${financialAccounts.id} and m.direction = 'out'),0)::int`,
+        inflow: sql<number>`coalesce((select sum(m.amount_cents) from app.cash_movements m where m.account_id = ${q(financialAccounts.id)} and m.direction = 'in'),0)::int`,
+        outflow: sql<number>`coalesce((select sum(m.amount_cents) from app.cash_movements m where m.account_id = ${q(financialAccounts.id)} and m.direction = 'out'),0)::int`,
       })
       .from(financialAccounts)
       .orderBy(asc(financialAccounts.name));
@@ -97,7 +97,7 @@ export async function receivables(ctx: Ctx, f: ReceivableFilters) {
   const { page, pageSize, offset } = pageParams(f.page, 50);
   const today = todayISO();
   return withUser(ctx.user.id, async (tx) => {
-    const paid = sql<number>`coalesce((select sum(pa.amount_cents) from app.payment_allocations pa where pa.charge_id = ${charges.id}),0)::int`;
+    const paid = sql<number>`coalesce((select sum(pa.amount_cents) from app.payment_allocations pa where pa.charge_id = ${q(charges.id)}),0)::int`;
     const dateCol = f.dateBase === "competence" ? charges.competenceDate : charges.dueDate;
     const conds = [isNull(charges.cancelledAt)];
     if (f.from) conds.push(gte(dateCol, f.from));
