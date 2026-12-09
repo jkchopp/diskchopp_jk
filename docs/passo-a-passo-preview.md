@@ -32,9 +32,9 @@ Se a página do passo 1 não mostrar essa seção, use o caminho pela Vercel:
 **b. Endereço de retorno do login**
 1. Abra: https://supabase.com/dashboard/project/wncdspugiqecwmxfnard/auth/url-configuration
 2. Em **Site URL**, cole o endereço abaixo e clique em **Save**:
-   `https://diskchopp-git-preview-almatti-creatives-projects.vercel.app`
+   `https://jkchopp.vercel.app`
 3. Em **Redirect URLs**, clique em **Add URL**, cole o endereço abaixo e salve:
-   `https://diskchopp-git-preview-almatti-creatives-projects.vercel.app/auth/callback`
+   `https://jkchopp.vercel.app/auth/callback`
 
 ## 3) Me avisar no chat
 
