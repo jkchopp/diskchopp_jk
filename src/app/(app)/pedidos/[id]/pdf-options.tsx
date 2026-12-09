@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { btnCls, cx } from "@/components/ui";
 
-/** Escolha de impressão do PDF (A4): cor e vias. Padrão: laranja econômico, 2 vias. */
+/** Escolha de impressão do PDF (A4): cor e vias. Padrão: colorido, 2 vias. */
 export function PdfOptions({ orderId }: { orderId: string }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [cor, setCor] = useState<"laranja" | "pb">("laranja");
@@ -33,7 +33,7 @@ export function PdfOptions({ orderId }: { orderId: string }) {
             <legend className="mb-1.5 text-sm font-medium">Cores</legend>
             <div className="flex gap-2">
               <button type="button" aria-pressed={cor === "laranja"} className={opt(cor === "laranja")} onClick={() => setCor("laranja")}>
-                Laranja econômico
+                Colorido (laranja)
               </button>
               <button type="button" aria-pressed={cor === "pb"} className={opt(cor === "pb")} onClick={() => setCor("pb")}>
                 Preto e branco
@@ -44,7 +44,7 @@ export function PdfOptions({ orderId }: { orderId: string }) {
             <legend className="mb-1.5 text-sm font-medium">Vias</legend>
             <div className="flex gap-2">
               <button type="button" aria-pressed={vias === "2"} className={opt(vias === "2")} onClick={() => setVias("2")}>
-                2 vias (JK + cliente)
+                2 vias (cliente + JK)
               </button>
               <button type="button" aria-pressed={vias === "1"} className={opt(vias === "1")} onClick={() => setVias("1")}>
                 1 via
