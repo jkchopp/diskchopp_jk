@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { hashPassword, validatePasswordStrength } from "@/server/auth/password";
 import { getAuthProvider, authProviderKind } from "@/server/auth/provider";
-import { consumeInviteToken } from "@/server/auth/users-repo";
+import { consumeInviteToken, findCredentialsByEmail, isRateLimited, recordAttempt } from "@/server/auth/users-repo";
 import type { ActionResult } from "@/server/errors";
 
 async function meta() {
@@ -41,4 +41,26 @@ export async function acceptInviteAction(_: ActionResult<unknown> | null, form: 
   const userId = await consumeInviteToken(token, await hashPassword(password));
   if (!userId) return { ok: false, error: "Convite inválido, expirado ou já utilizado. Peça um novo à administração." };
   redirect("/login?ok=senha");
+}
+
+/**
+ * "Esqueci minha senha": envia o link de redefinição ao e-mail cadastrado. A resposta é sempre a
+ * mesma (não revela se o e-mail existe) e há limite de pedidos por e-mail e por IP.
+ */
+export async function forgotPasswordAction(_: ActionResult<unknown> | null, form: FormData): Promise<ActionResult<unknown>> {
+  const email = String(form.get("email") ?? "").trim().toLowerCase();
+  if (!email || email.length > 200 || !email.includes("@")) return { ok: false, error: "Informe o e-mail cadastrado.", fieldErrors: { email: "Informe um e-mail válido" } };
+  const { ip } = await meta();
+  const keys = [`reset:ip:${ip}`, `reset:email:${email}`];
+  if (!(await isRateLimited(keys))) {
+    // Cada pedido conta para o limite (5 a cada 15 min), mesmo quando o e-mail não existe.
+    await recordAttempt(keys, false);
+    const user = await findCredentialsByEmail(email);
+    // No modo local o link só é entregue pela administração; aqui só o Supabase envia e-mail.
+    if (user && user.status === "active" && !user.isDemo && authProviderKind() === "supabase") {
+      const provider = await getAuthProvider();
+      await provider.requestReset({ id: user.id, email }, null).catch(() => undefined);
+    }
+  }
+  redirect("/login?ok=link");
 }
