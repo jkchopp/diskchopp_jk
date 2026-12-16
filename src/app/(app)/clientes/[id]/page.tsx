@@ -14,7 +14,7 @@ import { formatTaxId } from "@/domain/tax-id";
 import { VERIFICATION_LABEL, type RegistryInfo } from "@/domain/registry";
 import { listProducts } from "@/server/services/products";
 import { listActivePeople } from "@/server/services/users";
-import { completeCrmTaskAction, endPriceAction, mergeCustomersAction } from "../actions";
+import { completeCrmTaskAction, deletePriceAction, endPriceAction, mergeCustomersAction } from "../actions";
 import { InteractionForm, PriceForm, TaskForm } from "./crm-forms";
 
 export const metadata: Metadata = { title: "Cliente" };
@@ -214,18 +214,40 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             <Table head={["Produto", "Litragem", "Tipo", "Preço/L", "Barril", "Desde", "Motivo", ""]} empty={!activePrices.length}>
               {activePrices.map((p) => (
                 <tr key={p.id}>
-                  <Td>
+                  <Td className="min-w-40">
                     {p.brand} · {p.productName}
                   </Td>
-                  <Td>{p.liters} L</Td>
-                  <Td>{p.kind === "variant" ? <Badge tone="amber">Exceção</Badge> : "Por litro"}</Td>
+                  <Td className="whitespace-nowrap">{p.liters} L</Td>
+                  <Td className="whitespace-nowrap">{p.kind === "variant" ? <Badge tone="amber">Exceção</Badge> : "Por litro"}</Td>
                   <Td num>{formatPerLiter(p.priceE4)}</Td>
                   <Td num>{formatBRL(Math.round((p.priceE4 * p.liters) / 100))}</Td>
-                  <Td>{formatDateTimeBR(p.validFrom)}</Td>
-                  <Td>
-                    {p.reason} <span className="text-xs text-stone-500">({p.createdByName})</span>
+                  <Td className="whitespace-nowrap">{formatDateTimeBR(p.validFrom)}</Td>
+                  <Td className="min-w-40">
+                    {p.reason} {p.createdByName ? <span className="text-xs text-stone-500">({p.createdByName})</span> : null}
                   </Td>
-                  <Td>{canPrices ? <ConfirmAction action={endPriceAction} label="Encerrar" title="Encerrar preço negociado" requireReason hidden={{ priceId: p.id }} description={`${p.liters} L a ${formatPerLiter(p.priceE4)}. O pedido volta a usar a próxima regra da prioridade.`} /> : null}</Td>
+                  <Td className="whitespace-nowrap">
+                    {canPrices ? (
+                      <div className="flex flex-nowrap justify-end gap-2">
+                        <ConfirmAction
+                          action={endPriceAction}
+                          label="Encerrar"
+                          variant="secondary"
+                          title="Encerrar preço negociado"
+                          requireReason
+                          hidden={{ priceId: p.id }}
+                          description={`${p.brand} · ${p.productName} ${p.liters} L a ${formatPerLiter(p.priceE4)}. A regra deixa de valer e fica no histórico. Os próximos pedidos usam a próxima regra da prioridade.`}
+                        />
+                        <ConfirmAction
+                          action={deletePriceAction}
+                          label="Excluir"
+                          title="Excluir preço negociado"
+                          confirmLabel="Excluir"
+                          hidden={{ priceId: p.id }}
+                          description={`${p.brand} · ${p.productName} ${p.liters} L a ${formatPerLiter(p.priceE4)}. A regra é apagada da lista e do histórico do cliente. Pedidos já salvos não mudam.`}
+                        />
+                      </div>
+                    ) : null}
+                  </Td>
                 </tr>
               ))}
             </Table>

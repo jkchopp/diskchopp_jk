@@ -550,6 +550,26 @@ export async function endCustomerPrice(ctx: Ctx, priceId: string, reason: string
   });
 }
 
+/**
+ * Exclui um preço negociado (ex.: cadastrado por engano). Diferente de "Encerrar", a regra some da lista e
+ * do histórico do cliente; a exclusão fica registrada na auditoria. Pedidos já salvos não mudam: eles
+ * guardam o preço usado em cada item.
+ */
+export async function deleteCustomerPrice(ctx: Ctx, priceId: string) {
+  requirePerm(ctx, "customers.prices");
+  await withUser(ctx.user.id, async (tx) => {
+    const [p] = await tx.select().from(customerPrices).where(eq(customerPrices.id, priceId));
+    if (!p) throw new NotFoundError();
+    await tx.delete(customerPrices).where(eq(customerPrices.id, priceId));
+    await audit(tx, ctx, {
+      action: "price.customer_delete",
+      entity: "customer_prices",
+      entityId: p.customerId,
+      data: { priceId, productId: p.productId, liters: p.liters, kind: p.kind, priceE4: p.priceE4, validFrom: p.validFrom, validTo: p.validTo },
+    });
+  });
+}
+
 export async function customerOptions(ctx: Ctx, q: string, kind?: "fixed" | "event") {
   requireAny(ctx, ["customers.view", "orders.create", "orders.view"]);
   return withUser(ctx.user.id, (tx) =>

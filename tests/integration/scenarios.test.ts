@@ -10,7 +10,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { getPool, withUser } from "@/server/db/client";
 import * as schema from "@/server/db/schema";
-import { cashMovements, charges, consignmentLines, customers, orders, payments, paymentAllocations, revenueEntries } from "@/server/db/schema";
+import { cashMovements, charges, consignmentLines, customerPrices, customers, orders, payments, paymentAllocations, revenueEntries } from "@/server/db/schema";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 import { resetDatabase, seedBase, type SeedResult } from "@/server/seed";
 import { ctxFor } from "@/server/seed-demo";
@@ -375,6 +375,20 @@ describe("PDF: acréscimos discriminados, código do boleto e local de entrega",
     expect(pdf.text).toContain("ENDEREÇO CADASTRAL");
     expect(pdf.filename).toMatch(/^Orçamento ORC-/);
     await deleteDraft(admin, o.id);
+  });
+});
+
+describe("Preços negociados: excluir", () => {
+  it("apaga a regra, registra auditoria e exige permissão", async () => {
+    const [rule] = await owner((tx) => tx.select().from(customerPrices).where(eq(customerPrices.customerId, seed.customers.bar)).limit(1));
+    expect(rule).toBeTruthy();
+    const { deleteCustomerPrice } = await import("@/server/services/customers");
+    await expect(deleteCustomerPrice(logistics, rule.id)).rejects.toBeInstanceOf(ForbiddenError);
+    await deleteCustomerPrice(admin, rule.id);
+    const after = await owner((tx) => tx.select().from(customerPrices).where(eq(customerPrices.id, rule.id)));
+    expect(after).toHaveLength(0);
+    const log = await owner((tx) => tx.execute(sql`select count(*)::int n from app.audit_log where action = 'price.customer_delete'`));
+    expect((log.rows[0] as { n: number }).n).toBeGreaterThan(0);
   });
 });
 

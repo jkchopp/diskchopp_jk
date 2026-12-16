@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { parseE4 } from "@/domain/money";
 import { ValidationError, type ActionResult } from "@/server/errors";
-import { addInteraction, completeCrmTask, endCustomerPrice, mergeCustomers, saveCrmTask, saveCustomer, setCustomerPrices } from "@/server/services/customers";
+import { addInteraction, completeCrmTask, deleteCustomerPrice, endCustomerPrice, mergeCustomers, saveCrmTask, saveCustomer, setCustomerPrices } from "@/server/services/customers";
 import { fd, run } from "../../_lib/action";
 
 type Prev = ActionResult<unknown> | null;
@@ -90,6 +90,11 @@ export async function setPricesAction(_: Prev, form: FormData) {
 export async function endPriceAction(_: Prev, form: FormData) {
   const f = fd(form);
   return run((ctx) => endCustomerPrice(ctx, f.str("priceId"), f.str("reason")), { revalidate: R });
+}
+
+export async function deletePriceAction(_: Prev, form: FormData) {
+  const f = fd(form);
+  return run((ctx) => deleteCustomerPrice(ctx, f.str("priceId")), { revalidate: R, message: "Preço negociado excluído." });
 }
 
 export async function mergeCustomersAction(_: Prev, form: FormData) {
