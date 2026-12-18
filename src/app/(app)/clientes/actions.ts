@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { parseE4 } from "@/domain/money";
 import { ValidationError, type ActionResult } from "@/server/errors";
-import { addInteraction, completeCrmTask, deleteCustomerPrice, endCustomerPrice, mergeCustomers, saveCrmTask, saveCustomer, setCustomerPrices } from "@/server/services/customers";
+import { addInteraction, completeCrmTask, deleteCustomerPrice, importCustomers, endCustomerPrice, mergeCustomers, saveCrmTask, saveCustomer, setCustomerPrices } from "@/server/services/customers";
 import { fd, run } from "../../_lib/action";
 
 type Prev = ActionResult<unknown> | null;
@@ -102,4 +102,9 @@ export async function mergeCustomersAction(_: Prev, form: FormData) {
   const res = await run((ctx) => mergeCustomers(ctx, f.str("sourceId"), f.str("targetId"), f.str("reason")), { revalidate: R });
   if (res.ok) redirect(`/clientes/${f.str("targetId")}`);
   return res;
+}
+
+/** Importação por planilha: `dryRun` valida e mostra a prévia; sem ele, grava. */
+export async function importCustomersAction(payload: { defaultKind: string; dryRun: boolean; rows: unknown[] }) {
+  return run((ctx) => importCustomers(ctx, payload), payload.dryRun ? {} : { revalidate: R, message: "Importação concluída." });
 }

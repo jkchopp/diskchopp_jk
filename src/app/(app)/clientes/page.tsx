@@ -31,7 +31,16 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
       <PageHeader
         title="Clientes"
         subtitle={tab === "fixos" ? `Rotina: contato ${prefs.contactDays}, corte ${prefs.cutoff}, rota ${prefs.routeDay}.` : "Funil de eventos, tarefas integradas à agenda e indicadores."}
-        actions={can(ctx, "customers.edit") ? <LinkButton href="/clientes/novo" variant="primary">Novo cliente</LinkButton> : null}
+        actions={
+          can(ctx, "customers.edit") ? (
+            <>
+              <LinkButton href={`/clientes/importar?tipo=${tab}`}>Importar clientes</LinkButton>
+              <LinkButton href="/clientes/novo" variant="primary">
+                Novo cliente
+              </LinkButton>
+            </>
+          ) : null
+        }
       />
       <Tabs base="/clientes" current={tab} tabs={[{ key: "fixos", label: "Pontos fixos" }, { key: "eventuais", label: "Clientes eventuais" }]} />
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">

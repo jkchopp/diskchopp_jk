@@ -392,6 +392,51 @@ describe("Preços negociados: excluir", () => {
   });
 });
 
+describe("Importação de clientes", () => {
+  it("prévia não grava; importa válidos, ignora duplicados e erros; exige permissão", async () => {
+    const { importCustomers } = await import("@/server/services/customers");
+    const [bar] = await owner((tx) => tx.select().from(customers).where(eq(customers.id, seed.customers.bar)));
+    const rows = [
+      { line: 2, name: "Importado CNPJ", document: "45.230.091/0001-90", phone: "(11) 97777-0001", city: "Santos", state: "sp", kind: "fixed" as const },
+      { line: 3, name: "Importado sem doc", phone: "11 96666-0002", contactName: "Ana" },
+      { line: 4, name: "Repetido na planilha", document: "45230091000190" },
+      { line: 5, name: "CNPJ inválido", document: "45.230.091/0001-91" },
+      { line: 6, name: "X" },
+      { line: 7, name: "E-mail ruim", email: "nao-e-email" },
+      ...(bar.document ? [{ line: 8, name: "Bar duplicado", document: bar.document }] : []),
+    ];
+    await expect(importCustomers(logistics, { defaultKind: "event", dryRun: true, rows })).rejects.toBeInstanceOf(ForbiddenError);
+    const count = async () => (await owner((tx) => tx.select({ id: customers.id }).from(customers))).length;
+    const before = await count();
+    const preview = await importCustomers(admin, { defaultKind: "event", dryRun: true, rows });
+    expect(await count()).toBe(before);
+    expect(preview.rows.filter((r) => r.status === "ok").map((r) => r.line), JSON.stringify(preview.rows)).toEqual([2, 3]);
+    expect(preview.created).toBe(2);
+    expect(preview.rows.find((r) => r.line === 4)?.status).toBe("duplicate");
+    expect(preview.rows.find((r) => r.line === 5)?.message).toMatch(/CNPJ/);
+    expect(preview.rows.find((r) => r.line === 6)?.status).toBe("error");
+    expect(preview.rows.find((r) => r.line === 7)?.message).toMatch(/E-mail/);
+    if (bar.document) expect(preview.rows.find((r) => r.line === 8)?.status).toBe("duplicate");
+
+    const res = await importCustomers(admin, { defaultKind: "event", dryRun: false, rows });
+    expect(res.created).toBe(2);
+    expect(await count()).toBe(before + 2);
+    const [a] = await owner((tx) => tx.select().from(customers).where(eq(customers.name, "Importado CNPJ")));
+    expect(a).toMatchObject({ kind: "fixed", document: "45230091000190", phone: "11977770001", partnershipStage: "active", funnelStage: null });
+    expect((a.address as { state: string }).state).toBe("SP");
+    const [b] = await owner((tx) => tx.select().from(customers).where(eq(customers.name, "Importado sem doc")));
+    expect(b).toMatchObject({ kind: "event", funnelStage: "new" });
+    expect(b.contacts).toEqual([{ name: "Ana", phone: "" }]);
+
+    // Reimportar a mesma planilha não duplica nada.
+    const again = await importCustomers(admin, { defaultKind: "event", dryRun: false, rows });
+    expect(again.created).toBe(0);
+    expect(await count()).toBe(before + 2);
+    const log = await owner((tx) => tx.execute(sql`select count(*)::int n from app.audit_log where action = 'customer.import'`));
+    expect((log.rows[0] as { n: number }).n).toBe(1);
+  });
+});
+
 describe("Venda com estoque zero", () => {
   it("permite expedir e sinaliza estoque negativo para regularização", async () => {
     const before = await balanceOf(seed.variants.weiss30);

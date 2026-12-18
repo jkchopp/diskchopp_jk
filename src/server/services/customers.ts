@@ -27,6 +27,7 @@ import { checkTaxId, cleanTaxId } from "@/domain/tax-id";
 import type { RegistryInfo } from "@/domain/registry";
 import { digits, ilikeTerm, pageParams, parseInput, zOptDate, zOptUuid, zText, type Page, q } from "./common";
 import { registryFromLookup } from "./cnpj";
+import { IMPORT_MAX_ROWS } from "@/domain/customer-import";
 
 const addressSchema = z.object({
   street: zText(200).optional().default(""),
@@ -635,3 +636,186 @@ export async function updateCustomerRegistry(ctx: Ctx, input: unknown) {
     return { id: c.id };
   });
 }
+
+// ---------------------------------------------------------------------------
+// Importação por planilha
+
+export type ImportStatus = "ok" | "duplicate" | "error";
+export interface ImportResultRow {
+  line: number;
+  name: string;
+  document: string;
+  city: string;
+  status: ImportStatus;
+  message?: string;
+}
+export interface ImportResult {
+  dryRun: boolean;
+  created: number;
+  duplicates: number;
+  errors: number;
+  rows: ImportResultRow[];
+}
+
+const importRowSchema = z.object({
+  line: z.number().int().min(1),
+  kind: z.enum(["fixed", "event"]).optional(),
+  name: z.string().max(400).default(""),
+  legalName: z.string().max(400).optional(),
+  document: z.string().max(60).optional(),
+  phone: z.string().max(60).optional(),
+  email: z.string().max(300).optional(),
+  street: z.string().max(400).optional(),
+  number: z.string().max(60).optional(),
+  complement: z.string().max(200).optional(),
+  district: z.string().max(200).optional(),
+  city: z.string().max(200).optional(),
+  state: z.string().max(60).optional(),
+  zip: z.string().max(30).optional(),
+  contactName: z.string().max(200).optional(),
+  contactPhone: z.string().max(60).optional(),
+  serviceHours: z.string().max(400).optional(),
+  paymentTerms: z.string().max(400).optional(),
+  leadSource: z.string().max(200).optional(),
+  notes: z.string().max(4000).optional(),
+});
+
+const importSchema = z.object({
+  defaultKind: z.enum(["fixed", "event"]),
+  dryRun: z.boolean().default(true),
+  rows: z.array(importRowSchema).min(1, "Nenhum cliente na planilha.").max(IMPORT_MAX_ROWS, `Importe no máximo ${IMPORT_MAX_ROWS} clientes por vez.`),
+});
+
+const normName = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+
+/**
+ * Importa clientes de uma planilha. Com `dryRun` só valida e mostra o que
+ * acontecerá. Linhas com erro e duplicadas (mesmo CPF/CNPJ, ou mesmo nome e
+ * telefone quando não há documento) são ignoradas; as demais são criadas.
+ */
+export async function importCustomers(ctx: Ctx, input: unknown): Promise<ImportResult> {
+  requirePerm(ctx, "customers.edit");
+  const { defaultKind, dryRun, rows } = parseInput(importSchema, input);
+  return withUser(ctx.user.id, async (tx) => {
+    const existing = await tx
+      .select({ name: customers.name, document: customers.document, phone: customers.phone })
+      .from(customers)
+      .where(isNull(customers.mergedIntoId));
+    const docs = new Set(existing.filter((c) => c.document).map((c) => c.document));
+    const namePhone = new Set(existing.map((c) => `${normName(c.name)}|${c.phone}`));
+
+    const out: ImportResultRow[] = [];
+    const toInsert: { line: number; values: typeof customers.$inferInsert }[] = [];
+    for (const r of rows) {
+      const document = cleanTaxId(r.document ?? "");
+      const base = { line: r.line, name: r.name.trim(), document, city: r.city?.trim() ?? "" };
+      const kind = r.kind ?? defaultKind;
+      const personType = document ? (document.length === 11 && /^\d+$/.test(document) ? ("pf" as const) : ("pj" as const)) : undefined;
+      const parsed = customerSchema.safeParse({
+        kind,
+        name: r.name,
+        legalName: r.legalName ?? "",
+        document,
+        personType,
+        phone: r.phone ?? "",
+        email: (r.email ?? "").toLowerCase(),
+        address: {
+          street: r.street ?? "",
+          number: r.number ?? "",
+          complement: r.complement ?? "",
+          district: r.district ?? "",
+          city: r.city ?? "",
+          state: (r.state ?? "").toUpperCase(),
+          zip: r.zip ?? "",
+        },
+        contacts: r.contactName ? [{ name: r.contactName, phone: r.contactPhone ?? "" }] : [],
+        serviceHours: r.serviceHours ?? "",
+        paymentTerms: r.paymentTerms ?? "",
+        leadSource: r.leadSource ?? "",
+        notes: r.notes ?? "",
+      });
+      if (!parsed.success) {
+        const issue = parsed.error.issues[0];
+        const field = IMPORT_FIELD_LABELS[String(issue?.path.at(-1) ?? "")] ?? "";
+        out.push({ ...base, status: "error", message: `${field ? `${field}: ` : ""}${issue?.message ?? "dados inválidos"}` });
+        continue;
+      }
+      const d = parsed.data;
+      if (d.address.state && !/^[A-Z]{2}$/.test(d.address.state)) {
+        out.push({ ...base, status: "error", message: "UF: use a sigla com 2 letras (ex.: SP)" });
+        continue;
+      }
+      if (document) {
+        const c = checkTaxId(document, personType === "pf" ? "cpf" : "cnpj");
+        if (!c.ok) {
+          out.push({ ...base, status: "error", message: `CPF/CNPJ: ${c.message}` });
+          continue;
+        }
+      }
+      const phone = digits(d.phone);
+      const key = `${normName(d.name)}|${phone}`;
+      if (document ? docs.has(document) : namePhone.has(key)) {
+        out.push({ ...base, status: "duplicate", message: document ? "Já existe cliente com este CPF/CNPJ" : "Já existe cliente com este nome e telefone" });
+        continue;
+      }
+      if (document) docs.add(document);
+      namePhone.add(key);
+      toInsert.push({
+        line: r.line,
+        values: {
+          kind: d.kind,
+          name: d.name,
+          legalName: d.legalName,
+          email: d.email,
+          address: d.address,
+          contacts: d.contacts,
+          serviceHours: d.serviceHours,
+          paymentTerms: d.paymentTerms,
+          leadSource: d.leadSource,
+          notes: d.notes,
+          commercialStatus: d.commercialStatus,
+          document,
+          phone,
+          funnelStage: d.kind === "event" ? "new" : null,
+          partnershipStage: d.kind === "fixed" ? "active" : null,
+          createdBy: ctx.user.id,
+          updatedAt: new Date(),
+        },
+      });
+      out.push({ ...base, status: "ok" });
+    }
+
+    const created = toInsert.length;
+    const duplicates = out.filter((r) => r.status === "duplicate").length;
+    const errors = out.filter((r) => r.status === "error").length;
+    if (!dryRun && created) {
+      const ids: string[] = [];
+      for (let i = 0; i < toInsert.length; i += 200) {
+        const chunk = toInsert.slice(i, i + 200);
+        const res = await tx.insert(customers).values(chunk.map((c) => c.values)).returning({ id: customers.id });
+        ids.push(...res.map((x) => x.id));
+      }
+      await audit(tx, ctx, { action: "customer.import", entity: "customers", entityId: null, data: { created, duplicates, errors, ids } });
+    }
+    return { dryRun, created, duplicates, errors, rows: out };
+  });
+}
+
+const IMPORT_FIELD_LABELS: Record<string, string> = {
+  name: "Nome",
+  legalName: "Razão social",
+  document: "CPF/CNPJ",
+  phone: "Telefone",
+  email: "E-mail",
+  street: "Rua",
+  number: "Número",
+  complement: "Complemento",
+  district: "Bairro",
+  city: "Cidade",
+  state: "UF",
+  zip: "CEP",
+  serviceHours: "Horário de atendimento",
+  paymentTerms: "Condição de pagamento",
+  leadSource: "Origem",
+  notes: "Observações",
+};
