@@ -352,6 +352,7 @@ export async function renderOrderPdf(ctx: Ctx, orderId: string, opts: OrderPdfOp
   const consPotential = cons.reduce((a, x) => a + x.i.barrelCents * x.i.quantity, 0);
 
   const drawItems = () => {
+    headDone = false; // cada via tem o seu título "Itens do pedido"
     group(onlySale ? null : "Venda", sale.map((x) => productLine(x)), sale.length ? ["Subtotal dos produtos vendidos", sale.reduce((a, x) => a + x.i.lineCents, 0)] : undefined);
     group("Consignação — cobrada conforme o consumo apurado no recolhimento", cons.map((x) => productLine(x)), cons.length ? ["Consignação estimada (não incluída no total)", consPotential] : undefined);
     group("Bonificação — sem cobrança", bonus.map((x) => productLine(x)));
@@ -495,9 +496,20 @@ export async function renderOrderPdf(ctx: Ctx, orderId: string, opts: OrderPdfOp
   if (paymentTerms.trim()) termParts.push(`Condição combinada com o cliente: ${paymentTerms.trim()}.`);
   termParts.push("Ao assinar, o CLIENTE declara estar ciente e de acordo com os produtos recebidos, valores, prazos e condições aqui estabelecidas.");
   const termText = termParts.join(" ");
+  const liabilityLabel = "TERMO DE RESPONSABILIDADE: ";
+  const liabilityText =
+    "O cliente assume a responsabilidade pela guarda, conservação e correta utilização dos equipamentos fornecidos pela JK CHOPP durante todo o período em que estiverem sob sua posse, comprometendo-se a arcar integralmente com os custos de reparo ou reposição em caso de quebra, queima, perda, extravio ou quaisquer danos decorrentes de mau uso, negligência ou utilização inadequada, ressalvados os defeitos próprios dos equipamentos e o desgaste natural.";
+  /** Termo de responsabilidade pelos equipamentos: parágrafo próprio, com o título em negrito. */
+  const drawLiability = (y0: number) => {
+    written.push(liabilityLabel + liabilityText);
+    doc.font(FB).fontSize(7.2).fillColor("#2A2A2A");
+    doc.text(liabilityLabel, M, y0, { width: W, align: "justify", lineGap: 1, continued: true });
+    doc.font(F).text(liabilityText, { width: W, align: "justify", lineGap: 1 });
+    return doc.y;
+  };
   const pixLine = settings.pixKey ? `CHAVE PIX: ${settings.pixKey}${settings.legalName ? `  ·  ${settings.legalName.toUpperCase()}` : ""}` : "";
   const SIGN_SPACE = 30; // espaço livre para assinar à mão
-  const closingHeight = () => 10 + 5 + hOf(termText, W, 7.2) + (pixLine ? 4 + hOf(pixLine, W, 7.5, FB) : 0) + SIGN_SPACE + 30 + 16;
+  const closingHeight = () => 10 + 5 + hOf(termText, W, 7.2) + 3 + hOf(liabilityLabel + liabilityText, W, 7.2, FB) + (pixLine ? 4 + hOf(pixLine, W, 7.5, FB) : 0) + SIGN_SPACE + 30 + 16;
   const drawClosing = () => {
     const h = closingHeight();
     if (y + h > BOTTOM) {
@@ -510,6 +522,7 @@ export async function renderOrderPdf(ctx: Ctx, orderId: string, opts: OrderPdfOp
     hline(y, M, M + W, C.hair);
     y += 5;
     y = txt(termText, M, y, { size: 7.2, color: "#2A2A2A", width: W, align: "justify" as Align });
+    y = drawLiability(y + 3);
     if (pixLine) y = txt(pixLine, M, y + 4, { font: FB, size: 7.5, color: C.accent, width: W });
     y += SIGN_SPACE;
     const sw = (W - 36) / 2;

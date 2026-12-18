@@ -314,9 +314,12 @@ describe("Boleto + PDF aberto pela logística", () => {
     expect(pdf.bytes.toString("latin1")).toMatch(/MediaBox \[0 0 595\.28 841\.89\]/);
     // 2 vias = 2 folhas A4, cada uma com termo e assinaturas completos.
     expect(pdf.pages).toBe(2);
-    expect(text.match(/TERMO DE RESPONSABILIDADE/g)?.length).toBe(2);
+    expect(text.match(/TERMO DE RESPONSABILIDADE/g)?.length).toBe(4);
     expect(text.match(/Assinatura do Cliente/g)?.length).toBe(2);
     expect(text.match(/Entrega realizada em/g)?.length).toBe(2);
+    expect(text.match(/Itens do pedido/gi)?.length).toBe(2);
+    expect(text.match(/TERMO DE RESPONSABILIDADE: O cliente assume a responsabilidade pela guarda/g)?.length).toBe(2);
+    expect(text).toContain("ressalvados os defeitos próprios dos equipamentos e o desgaste natural.");
     // Sem rodapé: nada de "Documento gerado", número de página ou repetição do código/via no pé.
     expect(text).not.toContain("Documento gerado");
     expect(text).not.toMatch(/Página \d/);
