@@ -19,7 +19,7 @@ import { getOrder } from "@/server/services/orders";
 import { orderPayments } from "@/server/services/payments";
 import { listAccounts } from "@/server/services/settings";
 import type { OrderTotalsSummary } from "@/server/services/orders";
-import { closeOrderAction, confirmOrderAction, deleteDraftAction, deliverOrderAction, dispatchOrderAction, recalcOrderAction, reversePaymentAction } from "../actions";
+import { closeOrderAction, confirmOrderAction, deleteDraftAction, deleteOrderAction, deliverOrderAction, dispatchOrderAction, recalcOrderAction, reversePaymentAction } from "../actions";
 import { CancelOrder, ConsignmentEventForm, DeliverForm, PaymentForm } from "./panels";
 
 export const metadata: Metadata = { title: "Pedido" };
@@ -91,6 +91,23 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
             {status === "draft" && can(ctx, "orders.cancel") ? (
               <ConfirmAction action={deleteDraftAction} label="Excluir rascunho" title="Excluir rascunho" hidden={{ orderId: id }} redirectTo="/pedidos" description="Rascunhos não têm efeitos e podem ser excluídos." />
             ) : null}
+            {(status === "confirmed" || status === "cancelled") && can(ctx, "orders.cancel") && !o.deletedAt ? (
+              <ConfirmAction
+                action={deleteOrderAction}
+                label="Excluir pedido"
+                title={`Excluir pedido ${code}`}
+                confirmLabel="Excluir pedido"
+                requireReason
+                reasonLabel="Motivo da exclusão"
+                hidden={{ orderId: id }}
+                redirectTo="/pedidos"
+                description={
+                  status === "confirmed"
+                    ? "O pedido será cancelado (libera reservas de estoque e equipamentos, cancela a cobrança e as tarefas da agenda) e sairá das listas. Fica registrado no histórico de auditoria. Pedidos com recebimentos precisam ter o recebimento estornado antes."
+                    : "O pedido sairá das listas. Fica registrado no histórico de auditoria. Pedidos com recebimentos ou valores ainda a cobrar não podem ser excluídos."
+                }
+              />
+            ) : null}
             {["confirmed", "dispatched", "delivered"].includes(status) && can(ctx, "orders.cancel") ? (
               <CancelOrder
                 orderId={id}
@@ -105,7 +122,14 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
         }
       />
 
-      {status === "cancelled" ? <Alert tone="red">Pedido cancelado{o.cancelReason ? `: ${o.cancelReason}` : ""}.</Alert> : null}
+      {o.deletedAt ? (
+        <Alert tone="red">
+          Pedido excluído em {formatDateTimeBR(o.deletedAt)}
+          {o.deleteReason ? `: ${o.deleteReason}` : ""}. Ele não aparece mais nas listas.
+        </Alert>
+      ) : status === "cancelled" ? (
+        <Alert tone="red">Pedido cancelado{o.cancelReason ? `: ${o.cancelReason}` : ""}.</Alert>
+      ) : null}
       {d.closure && status === "delivered" && !d.closure.closable ? <Alert>Para encerrar: {d.closure.blockers.join("; ")}.</Alert> : null}
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">

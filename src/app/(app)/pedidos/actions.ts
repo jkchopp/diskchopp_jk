@@ -1,5 +1,7 @@
 "use server";
 
+import { redirect } from "next/navigation";
+
 import { requireAny, type Ctx } from "@/server/context";
 import { ValidationError, type ActionResult } from "@/server/errors";
 import type { CustomerKind, Modality } from "@/domain/pricing";
@@ -12,6 +14,7 @@ import {
   closeOrder,
   confirmOrder,
   deleteDraft,
+  deleteOrder,
   deliverOrder,
   dispatchOrder,
   equipmentPeriod,
@@ -95,6 +98,13 @@ export async function closeOrderAction(_: Prev, form: FormData) {
 
 export async function deleteDraftAction(_: Prev, form: FormData) {
   return run((ctx) => deleteDraft(ctx, orderId(form)), { revalidate: R });
+}
+
+export async function deleteOrderAction(_: Prev, form: FormData) {
+  const res = await run((ctx) => deleteOrder(ctx, orderId(form), { reason: fd(form).str("reason") }), { revalidate: R, message: "Pedido excluído." });
+  // O botão some ao excluir, então o redirecionamento é feito no servidor.
+  if (res.ok) redirect("/pedidos?excluido=1");
+  return res;
 }
 
 export async function cancelOrderAction(_: Prev, form: FormData) {

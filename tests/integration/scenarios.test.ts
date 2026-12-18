@@ -440,6 +440,56 @@ describe("Importação de clientes", () => {
   });
 });
 
+describe("Excluir pedido", () => {
+  it("confirmado: cancela, libera reserva e some das listas; exige motivo e permissão; bloqueia com recebimento", async () => {
+    const { deleteOrder } = await import("@/server/services/orders");
+    const mk = async () => {
+      const o = await saveOrder(admin, {
+        customerId: seed.customers.restaurant,
+        orderDate: today,
+        deliveryAddress: addr,
+        items: [{ variantId: seed.variants.pilsen50, modality: "sale", quantity: 1 }],
+      });
+      await confirmOrder(admin, o.id, key());
+      return o.id;
+    };
+    const before = await balanceOf(seed.variants.pilsen50);
+    const id = await mk();
+    expect((await balanceOf(seed.variants.pilsen50)).available).toBe(before.available - 1);
+    await expect(deleteOrder(admin, id, { reason: "" })).rejects.toBeInstanceOf(ValidationError);
+    await expect(deleteOrder(logistics, id, { reason: "Pedido de teste" })).rejects.toBeInstanceOf(ForbiddenError);
+    await deleteOrder(admin, id, { reason: "Pedido de teste" });
+    expect((await balanceOf(seed.variants.pilsen50)).available).toBe(before.available);
+    const [row] = await owner((tx) => tx.select().from(orders).where(eq(orders.id, id)));
+    expect(row.status).toBe("cancelled");
+    expect(row.deletedAt).toBeTruthy();
+    expect(row.deleteReason).toBe("Pedido de teste");
+    const list = await listOrders(admin, { pageSize: 200 });
+    expect(list.rows.some((r) => r.id === id)).toBe(false);
+    await expect(deleteOrder(admin, id, { reason: "de novo" })).rejects.toBeInstanceOf(NotFoundError);
+    const log = await owner((tx) => tx.execute(sql`select count(*)::int n from app.audit_log where action = 'order.delete' and entity_id = ${id}`));
+    expect((log.rows[0] as { n: number }).n).toBe(1);
+
+    // Com recebimento: precisa estornar antes.
+    const id2 = await mk();
+    const p = await registerPayment(finance, { orderId: id2, method: "pix", accountId: seed.accounts.bank, receivedOn: today, amountCents: 1000, idempotencyKey: key() });
+    await cancelOrder(admin, id2, { reason: "Cliente desistiu" });
+    await expect(deleteOrder(admin, id2, { reason: "Teste" })).rejects.toBeInstanceOf(ConflictError);
+    await reversePayment(finance, { paymentId: p.paymentId, reason: "Pix devolvido" });
+    await deleteOrder(admin, id2, { reason: "Teste" });
+
+    // Expedido: precisa cancelar antes.
+    const id3 = await mk();
+    await dispatchOrder(stock, id3, key());
+    await expect(deleteOrder(admin, id3, { reason: "Teste" })).rejects.toBeInstanceOf(ConflictError);
+
+    // Rascunho: apagado de vez.
+    const d = await saveOrder(admin, { customerId: seed.customers.restaurant, orderDate: today, items: [] });
+    await deleteOrder(admin, d.id, { reason: "Rascunho" });
+    expect(await owner((tx) => tx.select().from(orders).where(eq(orders.id, d.id)))).toHaveLength(0);
+  });
+});
+
 describe("Venda com estoque zero", () => {
   it("permite expedir e sinaliza estoque negativo para regularização", async () => {
     const before = await balanceOf(seed.variants.weiss30);

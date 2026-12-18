@@ -270,7 +270,7 @@ export async function getCustomer360(ctx: Ctx, id: string) {
     const orderRows = await tx
       .select({ id: orders.id, number: orders.number, status: orders.status, orderDate: orders.orderDate, eventDate: orders.eventDate, dueTotalCents: orders.dueTotalCents, consignedPotentialCents: orders.consignedPotentialCents })
       .from(orders)
-      .where(eq(orders.customerId, id))
+      .where(and(eq(orders.customerId, id), isNull(orders.deletedAt)))
       .orderBy(desc(orders.orderDate), desc(orders.number))
       .limit(100);
     const valid = orderRows.filter((o) => !["draft", "cancelled"].includes(o.status));

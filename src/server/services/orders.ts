@@ -32,7 +32,7 @@ import {
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { digits, ilikeTerm, loadSettings, once, pageParams, parseInput, zCents, zOptDate, zOptUuid, zText, zTime, type Settings, q } from "./common";
 import { releaseReservation, reserveEquipment } from "./equipment";
-import { orderDueSql, orderFinance, orderPaidSql } from "./ledger";
+import { orderDueSql, orderFinance, orderPaidSql, orderReceivedSql } from "./ledger";
 import { quotePrices } from "./products";
 import { balancesTx, postMovement, reservedForOrderItem } from "./stock";
 
@@ -892,6 +892,46 @@ export async function deleteDraft(ctx: Ctx, orderId: string) {
   });
 }
 
+const deleteSchema = z.object({ reason: zText(500).min(3, "Informe o motivo da exclusão") });
+
+/**
+ * Exclui um pedido. Rascunho: apagado de vez. Confirmado: cancelado (libera
+ * reservas, equipamentos, cobrança e agenda) e excluído. Cancelado: excluído.
+ * Expedido/entregue precisa ser cancelado antes, informando o que voltou.
+ * A exclusão é lógica: o pedido some das listas, mas os lançamentos imutáveis
+ * de estoque e financeiro continuam no histórico e na auditoria.
+ */
+export async function deleteOrder(ctx: Ctx, orderId: string, input: unknown) {
+  requirePerm(ctx, "orders.cancel");
+  const { reason } = parseInput(deleteSchema, input);
+  const [o0] = await withUser(ctx.user.id, (tx) => tx.select({ status: orders.status, deletedAt: orders.deletedAt }).from(orders).where(eq(orders.id, orderId)));
+  if (!o0 || o0.deletedAt) throw new NotFoundError();
+  if (o0.status === "draft") return deleteDraft(ctx, orderId);
+  if (o0.status === "dispatched" || o0.status === "delivered") {
+    throw new ConflictError("Pedido já expedido: use “Cancelar pedido” informando o que voltou ao estoque e depois exclua.");
+  }
+  if (o0.status === "closed") throw new ConflictError("Pedido encerrado não pode ser excluído.");
+  if (o0.status === "confirmed") await cancelOrder(ctx, orderId, { reason: `Exclusão: ${reason}` });
+  return withUser(ctx.user.id, async (tx) => {
+    const [o] = await tx.select().from(orders).where(eq(orders.id, orderId)).for("update");
+    if (!o || o.deletedAt) throw new NotFoundError();
+    if (o.status !== "cancelled") throw new ConflictError("Somente pedidos cancelados podem ser excluídos.");
+    const [chk] = await tx
+      .select({
+        due: orderDueSql(orders.id),
+        received: orderReceivedSql(orders.id),
+        consignmentPending: sql<number>`coalesce((select sum(c.delivered - c.consumed - c.returned_ok - c.returned_loss) from app.consignment_lines c where c.order_id = ${q(orders.id)}),0)::int`,
+      })
+      .from(orders)
+      .where(eq(orders.id, orderId));
+    if (chk.received !== 0) throw new ConflictError("O pedido tem recebimentos registrados. Estorne os recebimentos antes de excluir.");
+    if (chk.due !== 0) throw new ConflictError("O pedido ainda tem valor a cobrar do cliente (itens que ficaram com ele). Não é possível excluir.");
+    if (chk.consignmentPending > 0) throw new ConflictError("Há barris consignados pendentes de recolha neste pedido. Não é possível excluir.");
+    await tx.update(orders).set({ deletedAt: new Date(), deletedBy: ctx.user.id, deleteReason: reason, updatedAt: new Date() }).where(eq(orders.id, orderId));
+    await audit(tx, ctx, { action: "order.delete", entity: "orders", entityId: orderId, reason, data: { number: o.number, previousStatus: o0.status } });
+  });
+}
+
 const cancelSchema = z.object({
   reason: zText(500).min(3, "Informe o motivo do cancelamento"),
   returns: z
@@ -1030,7 +1070,7 @@ export async function listOrders(ctx: Ctx, f: OrderFilters) {
   return withUser(ctx.user.id, async (tx) => {
     const due = orderDueSql(orders.id);
     const paid = orderPaidSql(orders.id);
-    const conds = [];
+    const conds = [isNull(orders.deletedAt)];
     if (!can(ctx, "orders.view")) conds.push(sql`app.order_is_assigned(${orders.id})`);
     if (f.from) conds.push(gte(orders.orderDate, f.from));
     if (f.to) conds.push(lte(orders.orderDate, f.to));

@@ -3,14 +3,14 @@ import Link from "next/link";
 import { formatDateBR } from "@/domain/dates";
 import { CUSTOMER_KIND_LABEL, ORDER_STATUS_LABEL, ORDER_STATUS_TONE, PAYMENT_STATUS_TONE } from "@/domain/labels";
 import { derivePaymentStatus, PAYMENT_STATUS_LABEL } from "@/domain/payments";
-import { FilterBar, FilterField, inputCls, LinkButton, Money, PageHeader, Pagination, StatusBadge, Table, Td } from "@/components/ui";
+import { Alert, FilterBar, FilterField, inputCls, LinkButton, Money, PageHeader, Pagination, StatusBadge, Table, Td } from "@/components/ui";
 import { requirePageCtx } from "@/server/auth/current";
 import { can } from "@/server/context";
 import { listOrders } from "@/server/services/orders";
 
 export const metadata: Metadata = { title: "Pedidos" };
 
-type SP = { q?: string; from?: string; to?: string; kind?: string; status?: string; payment?: string; consig?: string; cliente?: string; page?: string };
+type SP = { excluido?: string; q?: string; from?: string; to?: string; kind?: string; status?: string; payment?: string; consig?: string; cliente?: string; page?: string };
 
 export default async function OrdersPage({ searchParams }: { searchParams: Promise<SP> }) {
   const ctx = await requirePageCtx(["orders.view", "orders.view_assigned"]);
@@ -43,6 +43,11 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
           </>
         }
       />
+      {sp.excluido ? (
+        <div className="mb-4">
+          <Alert tone="green">Pedido excluído.</Alert>
+        </div>
+      ) : null}
       <FilterBar action="/pedidos">
         {sp.cliente ? <input type="hidden" name="cliente" value={sp.cliente} /> : null}
         <FilterField label="Busca">

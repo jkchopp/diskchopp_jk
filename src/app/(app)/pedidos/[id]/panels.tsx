@@ -88,7 +88,7 @@ export function CancelOrder({ orderId, status, items }: { orderId: string; statu
       hidden={{ orderId, returns: payload }}
       description={
         physical
-          ? "Pedido já expedido: informe o que voltou apto ao estoque e o que foi perdido. A cobrança é ajustada ao que ficou com o cliente; recebimentos existentes exigem estorno explícito."
+          ? "Pedido já expedido: informe o que voltou apto ao estoque e o que foi perdido. A cobrança é ajustada ao que ficou com o cliente; recebimentos existentes exigem estorno explícito. Depois de cancelado, o pedido pode ser excluído se nada ficou a cobrar."
           : "As reservas de estoque e equipamentos serão liberadas e a cobrança cancelada. Recebimentos existentes exigem estorno explícito."
       }
     >

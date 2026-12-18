@@ -474,6 +474,10 @@ export const orders = app.table(
     cancelledAt: ts("cancelled_at"),
     cancelledBy: uuid("cancelled_by"),
     cancelReason: text("cancel_reason"),
+    /** Exclusão lógica: some das listas; os lançamentos (estoque, financeiro) ficam no histórico. */
+    deletedAt: ts("deleted_at"),
+    deletedBy: uuid("deleted_by"),
+    deleteReason: text("delete_reason"),
     createdBy: uuid("created_by"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
