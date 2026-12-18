@@ -415,7 +415,7 @@ describe("Importação de clientes", () => {
     expect(await count()).toBe(before);
     expect(preview.rows.filter((r) => r.status === "ok").map((r) => r.line), JSON.stringify(preview.rows)).toEqual([2, 3]);
     expect(preview.created).toBe(2);
-    expect(preview.rows.find((r) => r.line === 4)?.status).toBe("duplicate");
+    expect(preview.rows.find((r) => r.line === 4)).toMatchObject({ status: "duplicate", message: "Repetido na planilha (igual à linha 2)" });
     expect(preview.rows.find((r) => r.line === 5)?.message).toMatch(/CNPJ/);
     expect(preview.rows.find((r) => r.line === 6)?.status).toBe("error");
     expect(preview.rows.find((r) => r.line === 7)?.message).toMatch(/E-mail/);

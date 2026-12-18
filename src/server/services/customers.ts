@@ -678,6 +678,7 @@ const importRowSchema = z.object({
   paymentTerms: z.string().max(400).optional(),
   leadSource: z.string().max(200).optional(),
   notes: z.string().max(4000).optional(),
+  status: z.enum(["active", "inactive", "prospect"]).optional(),
 });
 
 const importSchema = z.object({
@@ -703,6 +704,9 @@ export async function importCustomers(ctx: Ctx, input: unknown): Promise<ImportR
       .where(isNull(customers.mergedIntoId));
     const docs = new Set(existing.filter((c) => c.document).map((c) => c.document));
     const namePhone = new Set(existing.map((c) => `${normName(c.name)}|${c.phone}`));
+    // Primeira linha da planilha com cada documento / nome+telefone (repetições dentro do arquivo).
+    const seenDoc = new Map<string, number>();
+    const seenKey = new Map<string, number>();
 
     const out: ImportResultRow[] = [];
     const toInsert: { line: number; values: typeof customers.$inferInsert }[] = [];
@@ -733,6 +737,7 @@ export async function importCustomers(ctx: Ctx, input: unknown): Promise<ImportR
         paymentTerms: r.paymentTerms ?? "",
         leadSource: r.leadSource ?? "",
         notes: r.notes ?? "",
+        commercialStatus: r.status ?? "active",
       });
       if (!parsed.success) {
         const issue = parsed.error.issues[0];
@@ -754,12 +759,17 @@ export async function importCustomers(ctx: Ctx, input: unknown): Promise<ImportR
       }
       const phone = digits(d.phone);
       const key = `${normName(d.name)}|${phone}`;
+      const firstLine = document ? seenDoc.get(document) : seenKey.get(key);
+      if (firstLine) {
+        out.push({ ...base, status: "duplicate", message: `Repetido na planilha (igual à linha ${firstLine})` });
+        continue;
+      }
       if (document ? docs.has(document) : namePhone.has(key)) {
         out.push({ ...base, status: "duplicate", message: document ? "Já existe cliente com este CPF/CNPJ" : "Já existe cliente com este nome e telefone" });
         continue;
       }
-      if (document) docs.add(document);
-      namePhone.add(key);
+      if (document) seenDoc.set(document, r.line);
+      seenKey.set(key, r.line);
       toInsert.push({
         line: r.line,
         values: {

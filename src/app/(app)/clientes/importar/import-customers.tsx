@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { Alert, Badge, btnCls, Card, inputCls, Table, Td } from "@/components/ui";
 import { formatTaxId } from "@/domain/tax-id";
-import { decodeCsv, importTemplateCsv, readImport, type ImportRow } from "@/domain/customer-import";
+import { decodeCsv, importTemplateCsv, readImport, readImportTable, type ImportRow } from "@/domain/customer-import";
+import { readXlsx } from "@/domain/xlsx";
 import type { ImportResult } from "@/server/services/customers";
 import { importCustomersAction } from "../actions";
 
@@ -55,15 +56,23 @@ export function ImportCustomers({ defaultKind }: { defaultKind: Kind }) {
     setRows(null);
     if (!file) return;
     setFileName(file.name);
-    if (/\.(xlsx?|ods|numbers)$/i.test(file.name)) {
-      setError("Este arquivo é uma planilha do Excel. Abra-o no Excel e use “Salvar como” → CSV (separado por ponto e vírgula), depois envie o arquivo .csv.");
+    if (/\.(xls|ods|numbers)$/i.test(file.name)) {
+      setError("Formato não suportado. Envie a planilha em .xlsx (Excel atual) ou .csv. No Excel, use “Salvar como” → Pasta de Trabalho do Excel (.xlsx).");
       return;
     }
-    if (file.size > 2_000_000) {
-      setError("Arquivo grande demais (máximo 2 MB). Divida a planilha em partes.");
+    if (file.size > 5_000_000) {
+      setError("Arquivo grande demais (máximo 5 MB). Divida a planilha em partes.");
       return;
     }
-    const parsed = readImport(decodeCsv(await file.arrayBuffer()));
+    const buf = await file.arrayBuffer();
+    const isXlsx = /\.xlsx$/i.test(file.name) || new Uint8Array(buf.slice(0, 2)).join() === "80,75";
+    let parsed;
+    try {
+      parsed = isXlsx ? readImportTable(await readXlsx(buf)) : readImport(decodeCsv(buf));
+    } catch {
+      setError("Não foi possível ler a planilha. Confira se o arquivo não está corrompido ou protegido por senha, ou salve como .csv e envie de novo.");
+      return;
+    }
     if (parsed.error) {
       setError(parsed.error);
       return;
@@ -71,7 +80,7 @@ export function ImportCustomers({ defaultKind }: { defaultKind: Kind }) {
     const n: string[] = [];
     if (parsed.ignoredColumns.length) n.push(`Colunas ignoradas (nome não reconhecido): ${parsed.ignoredColumns.join(", ")}.`);
     if (parsed.badKinds.length)
-      n.push(`Tipo não reconhecido em ${parsed.badKinds.length} linha(s) (ex.: linha ${parsed.badKinds[0].line}, “${parsed.badKinds[0].value}”): será usado o tipo padrão.`);
+      n.push(`Categoria não reconhecida em ${parsed.badKinds.length} linha(s) (ex.: linha ${parsed.badKinds[0].line}, “${parsed.badKinds[0].value}”): será usado o tipo padrão e a categoria fica anotada nas observações.`);
     setNotes(n);
     setRows(parsed.rows);
     check(parsed.rows, kind);
@@ -146,11 +155,11 @@ export function ImportCustomers({ defaultKind }: { defaultKind: Kind }) {
           </button>
         </div>
         <label className="block text-sm">
-          <span className="mb-1 block font-medium">Arquivo CSV</span>
+          <span className="mb-1 block font-medium">Planilha (.xlsx ou .csv)</span>
           <input
             ref={fileRef}
             type="file"
-            accept=".csv,text/csv,.txt,text/plain,.xlsx,.xls"
+            accept=".xlsx,.csv,text/csv,.txt,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             disabled={pending}
             onChange={(e) => onFile(e.target.files?.[0])}
             className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-stone-100 file:px-3 file:py-2 file:text-sm file:font-medium hover:file:bg-stone-200 dark:file:bg-white/10 dark:file:text-stone-100"

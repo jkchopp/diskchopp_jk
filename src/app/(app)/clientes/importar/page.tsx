@@ -15,7 +15,7 @@ export default async function ImportCustomersPage({ searchParams }: { searchPara
         subtitle="Cadastre vários clientes de uma vez a partir de uma planilha."
         actions={<LinkButton href="/clientes">Voltar</LinkButton>}
       />
-      <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <ImportCustomers defaultKind={sp.tipo === "eventuais" ? "event" : "fixed"} />
         <Card title="Como preparar a planilha">
           <ol className="list-decimal space-y-2 pl-5 text-sm text-stone-600 dark:text-stone-300">
@@ -23,7 +23,9 @@ export default async function ImportCustomersPage({ searchParams }: { searchPara
             <li>
               Só a coluna <strong>Nome</strong> é obrigatória. A coluna <strong>Tipo</strong> aceita “Ponto fixo” ou “Evento”; se ficar vazia, vale o tipo escolhido ao lado.
             </li>
-            <li>No Excel, salve com “Salvar como” → <strong>CSV (separado por ponto e vírgula)</strong>.</li>
+            <li>
+              Envie a planilha do Excel (<strong>.xlsx</strong>) ou um <strong>.csv</strong>. Vale também a planilha exportada de outro sistema: as colunas são reconhecidas pelo nome (ex.: “Nome / Razão social”, “CPF”, “CNPJ”, “WhatsApp”, “Categoria”).
+            </li>
             <li>Envie o arquivo, confira a prévia e confirme. Até {IMPORT_MAX_ROWS} clientes por vez.</li>
           </ol>
           <p className="mt-3 text-xs text-stone-500 dark:text-stone-400">

@@ -28,9 +28,10 @@ export interface ImportRow {
   paymentTerms?: string;
   leadSource?: string;
   notes?: string;
+  status?: "active" | "inactive" | "prospect";
 }
 
-type Field = Exclude<keyof ImportRow, "line">;
+type Field = Exclude<keyof ImportRow, "line" | "status"> | "status" | "reference" | "stateRegistration" | "ignore";
 
 /** Colunas do modelo, na ordem em que aparecem. */
 export const IMPORT_COLUMNS: { field: Field; label: string; example: string }[] = [
@@ -59,6 +60,8 @@ export const IMPORT_COLUMNS: { field: Field; label: string; example: string }[] 
 const ALIASES: Record<string, Field> = {
   tipo: "kind",
   tipodecliente: "kind",
+  categoria: "kind",
+  categoriadecliente: "kind",
   nome: "name",
   nomefantasia: "name",
   fantasia: "name",
@@ -66,6 +69,9 @@ const ALIASES: Record<string, Field> = {
   nomedocliente: "name",
   razaosocial: "legalName",
   razao: "legalName",
+  nomerazaosocial: "legalName",
+  razaosocialnome: "legalName",
+  nomecompleto: "legalName",
   cpfcnpj: "document",
   cnpjcpf: "document",
   cnpj: "document",
@@ -97,6 +103,19 @@ const ALIASES: Record<string, Field> = {
   responsavel: "contactName",
   telefonedocontato: "contactPhone",
   telefonecontato: "contactPhone",
+  telefonedoresponsavel: "contactPhone",
+  telefoneresponsavel: "contactPhone",
+  referencia: "reference",
+  pontodereferencia: "reference",
+  inscricaoestadual: "stateRegistration",
+  ie: "stateRegistration",
+  status: "status",
+  situacao: "status",
+  // Colunas de exportação que não se aplicam a um cadastro novo.
+  equipamentosfixosqtd: "ignore",
+  precospersonalizadosqtd: "ignore",
+  criadoem: "ignore",
+  id: "ignore",
   horariodeatendimento: "serviceHours",
   horario: "serviceHours",
   horarios: "serviceHours",
@@ -192,6 +211,20 @@ export function parseKind(v: string | undefined): "fixed" | "event" | undefined 
   return undefined;
 }
 
+/** PF/PJ (pessoa física/jurídica): aceito na coluna "Tipo"; o servidor deduz pelo documento. */
+export function isPersonType(v: string | undefined): boolean {
+  const k = normalizeHeader(v ?? "");
+  return k === "pf" || k === "pj" || k.startsWith("pessoafisica") || k.startsWith("pessoajuridica");
+}
+
+export function parseStatus(v: string | undefined): ImportRow["status"] {
+  const k = normalizeHeader(v ?? "");
+  if (k.startsWith("ativ")) return "active";
+  if (k.startsWith("inativ")) return "inactive";
+  if (k.startsWith("prospec") || k === "lead") return "prospect";
+  return undefined;
+}
+
 /** O Excel apaga zeros à esquerda de CPF/CNPJ numéricos: devolve-os. */
 export function fixDocument(v: string): string {
   const s = v.trim();
@@ -214,14 +247,18 @@ export interface ParsedImport {
 
 /** Converte a planilha em linhas de importação (ignora linhas totalmente vazias). */
 export function readImport(text: string): ParsedImport {
-  const table = parseCsv(text);
+  return readImportTable(parseCsv(text));
+}
+
+/** Mesmo que `readImport`, a partir de linhas já separadas (ex.: planilha .xlsx). */
+export function readImportTable(table: string[][]): ParsedImport {
   const headerIdx = table.findIndex((r) => r.some((c) => c.trim() !== ""));
   if (headerIdx < 0) return { rows: [], ignoredColumns: [], badKinds: [], error: "O arquivo está vazio." };
   const header = table[headerIdx];
   const map: (Field | null)[] = header.map((h) => ALIASES[normalizeHeader(h)] ?? null);
   const ignoredColumns = header.filter((h, i) => h.trim() && !map[i]).map((h) => h.trim());
-  if (!map.includes("name")) {
-    return { rows: [], ignoredColumns, badKinds: [], error: 'A planilha precisa de uma coluna "Nome". Use o modelo para conferir os cabeçalhos.' };
+  if (!map.includes("name") && !map.includes("legalName")) {
+    return { rows: [], ignoredColumns, badKinds: [], error: 'A planilha precisa de uma coluna "Nome" (ou "Razão social"). Use o modelo para conferir os cabeçalhos.' };
   }
   const rows: ImportRow[] = [];
   const badKinds: ParsedImport["badKinds"] = [];
@@ -229,21 +266,48 @@ export function readImport(text: string): ParsedImport {
     const cells = table[i];
     if (!cells.some((c) => c.trim() !== "")) continue;
     const r: ImportRow = { line: i + 1, name: "" };
+    const extra: Partial<Record<"reference" | "stateRegistration" | "category", string>> = {};
+    let kindRaw = "";
     cells.forEach((raw, ci) => {
       const f = map[ci];
       const v = raw.replace(/\s+/g, " ").trim();
-      if (!f || !v || f === "kind") return;
+      if (!f || !v || f === "ignore") return;
+      if (f === "kind") {
+        // "Tipo" pode trazer PF/PJ; "Categoria" traz ponto fixo/evento.
+        if (isPersonType(v)) return;
+        const k = parseKind(v);
+        if (k) r.kind ??= k;
+        else if (!kindRaw) kindRaw = v;
+        return;
+      }
+      if (f === "status") {
+        r.status ??= parseStatus(v);
+        return;
+      }
+      if (f === "reference" || f === "stateRegistration") {
+        extra[f] ??= v;
+        return;
+      }
+      // Notas podem ter várias linhas: mantém as quebras.
+      const val = f === "notes" ? raw.trim() : v;
       const prev = r[f];
-      // Colunas repetidas (ex.: "Telefone" e "Celular"): fica a primeira preenchida.
-      if (!prev) (r as unknown as Record<string, string>)[f] = f === "document" ? fixDocument(v) : f === "state" ? v.toUpperCase() : v;
+      // Colunas repetidas (ex.: "Telefone" e "WhatsApp", "CPF" e "CNPJ"): fica a primeira preenchida.
+      if (!prev) (r as unknown as Record<string, string>)[f] = f === "document" ? fixDocument(val) : f === "state" ? val.toUpperCase() : val;
     });
-    const kindCol = map.indexOf("kind");
-    if (kindCol >= 0) {
-      const raw = (cells[kindCol] ?? "").trim();
-      const k = parseKind(raw);
-      if (k) r.kind = k;
-      else if (raw) badKinds.push({ line: r.line, value: raw });
+    if (!r.kind && kindRaw) {
+      badKinds.push({ line: r.line, value: kindRaw });
+      extra.category = kindRaw;
     }
+    // Sem nome fantasia: usa o nome / razão social.
+    if (!r.name && r.legalName) r.name = r.legalName;
+    if (r.legalName && r.legalName === r.name) delete r.legalName;
+    const notes = [
+      r.notes,
+      extra.reference && `Referência: ${extra.reference}`,
+      extra.stateRegistration && `Inscrição estadual: ${extra.stateRegistration}`,
+      extra.category && `Categoria na planilha: ${extra.category}`,
+    ].filter(Boolean);
+    if (notes.length) r.notes = notes.join("\n").slice(0, 2000);
     rows.push(r);
   }
   if (!rows.length) return { rows, ignoredColumns, badKinds, error: "Nenhum cliente encontrado na planilha." };
