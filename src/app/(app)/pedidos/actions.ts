@@ -185,3 +185,8 @@ export async function consignmentEventAction(_: Prev, form: FormData) {
     { revalidate: R, message: "Movimento de consignação registrado." },
   );
 }
+
+export async function importOrdersAction(payload: { dryRun: boolean; sheets: { name: string; rows: string[][] }[]; customerChoices: Record<string, string> }) {
+  const { importOrders } = await import("@/server/services/order-import");
+  return run((ctx) => importOrders(ctx, payload), payload.dryRun ? {} : { revalidate: [...R, "/clientes", "/produtos"], message: "Importação concluída." });
+}

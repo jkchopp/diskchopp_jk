@@ -478,6 +478,8 @@ export const orders = app.table(
     deletedAt: ts("deleted_at"),
     deletedBy: uuid("deleted_by"),
     deleteReason: text("delete_reason"),
+    /** Código do pedido no sistema de origem (importação). */
+    externalRef: text("external_ref"),
     createdBy: uuid("created_by"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

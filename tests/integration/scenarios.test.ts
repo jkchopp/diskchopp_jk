@@ -440,6 +440,99 @@ describe("Importação de clientes", () => {
   });
 });
 
+describe("Importação de pedidos (Base44)", () => {
+  it("prévia sem gravar; importa com número, status, cobrança e pagamentos; reimportação não duplica", async () => {
+    const { importOrders } = await import("@/server/services/order-import");
+    const { agendaTasks, products, technicalServices } = schema;
+    const future = addDays(today, 5);
+    const P = ["Nº do pedido", "Data do pedido", "Data de entrega", "Cliente", "Tipo de cliente", "Status do pedido", "Forma de pagamento", "Valor total", "Valor líquido a pagar", "Já pago", "Boleto: vencimento", "Boleto: código", "Observações internas"];
+    const I = ["Nº do pedido", "Produto", "Marca", "Estilo", "Tamanho (L)", "Unidade", "Quantidade", "Preço unitário", "Desconto", "Acréscimo", "Valor do item", "Tipo do item", "Avulso", "Consignação: status", "Observação do item"];
+    const sheets = [
+      { name: "Resumo", rows: [["Resumo"], ["Pedidos encontrados", "4"]] },
+      {
+        name: "Pedidos",
+        rows: [
+          P,
+          ["PED-202612-09001", "2026-12-01", "2026-12-02 10:00", "BAR DO ZE", "Ponto fixo", "Entregue", "PIX", "740", "740", "300", "", "", "Ligar antes"],
+          ["PED-202612-09002", "2026-12-03", `${future} 15:00`, "Cliente Novo Importado", "Evento", "Confirmado", "Boleto", "1100", "500", "0", future, "77", ""],
+          ["PED-202612-09003", "2026-12-04", "2026-12-05", "Maria Eventos", "Evento", "Cancelado", "PIX", "400", "400", "0", "", "", ""],
+          ["PED-202612-09004", "2026-12-05", "2026-12-06", "Restaurante Sabor da Serra", "Ponto fixo", "Recolhido", "Dinheiro", "750", "750", "750", "", "", ""],
+        ],
+      },
+      {
+        name: "Itens",
+        rows: [
+          I,
+          ["PED-202612-09001", "Pilsen Clássica", "JK Premium", "Pilsen", "30", "barril", "2", "360", "0", "0", "720", "venda", "Não", "pendente", ""],
+          ["PED-202612-09001", "Coca cola 2L", "", "", "0", "Unidade", "2", "10", "0", "0", "20", "venda", "Sim", "pendente", ""],
+          ["PED-202612-09002", "Pilsen Clássica", "JK Premium", "Pilsen", "50", "barril", "1", "600", "0", "0", "600", "consignado", "Não", "pendente", ""],
+          ["PED-202612-09002", "PILSEN CLASSICA", "JK Premium", "Pilsen", "50", "barril", "1", "480", "0", "20", "500", "venda", "Não", "pendente", "Taxa de entrega"],
+          ["PED-202612-09003", "IPA Lupulada", "Serra Alta", "IPA", "30", "barril", "1", "400", "0", "0", "400", "venda", "Não", "pendente", ""],
+          ["PED-202612-09004", "JK ULTRA", "ULTRA", "Pilsen", "50", "barril", "1", "700", "0", "0", "700", "venda", "Não", "pendente", ""],
+        ],
+      },
+      { name: "Serviços e equipamentos", rows: [["Nº do pedido", "Tipo", "Descrição", "Quantidade", "Valor unitário", "Valor total"], ["PED-202612-09004", "Serviço", "Visita técnica importada", "1", "50", "50"]] },
+      {
+        name: "Pagamentos",
+        rows: [
+          ["Nº do pedido", "Data do pagamento", "Tipo", "Valor", "Forma", "Observação"],
+          ["PED-202612-09001", "2026-12-02 11:00", "Pagamento", "300", "PIX", ""],
+          ["PED-202612-09004", "2026-12-06 09:00", "Pagamento", "750", "Dinheiro", ""],
+          ["PED-202612-09004", "2026-12-06 09:05", "Estorno", "750", "Dinheiro", "Estorno do pagamento"],
+          ["PED-202612-09004", "2026-12-06 09:10", "Pagamento", "750", "Dinheiro", ""],
+        ],
+      },
+    ];
+    await expect(importOrders(logistics, { dryRun: true, sheets })).rejects.toBeInstanceOf(ForbiddenError);
+    const countOrders = async () => (await owner((db) => db.select({ id: orders.id }).from(orders))).length;
+    const before = await countOrders();
+    const pre = await importOrders(admin, { dryRun: true, sheets });
+    expect(await countOrders()).toBe(before);
+    expect(pre.rows.map((r) => r.result), JSON.stringify(pre.rows)).toEqual(["create", "create", "create", "create"]);
+    expect(pre.totals).toMatchObject({ orders: 4, cancelled: 1, dueCents: 199000, paidCents: 105000, pendingCents: 94000 });
+    expect(pre.newCustomers).toEqual(["Cliente Novo Importado"]);
+    expect(pre.newProducts).toEqual(["JK ULTRA"]);
+    expect(pre.newServices).toEqual(["Visita técnica importada"]);
+    expect(pre.loose).toEqual(["Coca cola 2L"]);
+    expect(pre.customers.find((c) => c.client === "BAR DO ZE")).toMatchObject({ how: "partial", customerId: seed.customers.bar });
+
+    const res = await importOrders(admin, { dryRun: false, sheets });
+    expect(res.created).toBe(4);
+    const imported = await owner((db) => db.select().from(orders).where(sql`${orders.externalRef} like 'PED-202612-09%'`));
+    const byNum = new Map(imported.map((o) => [o.number, o]));
+    expect([...byNum.keys()].sort()).toEqual([9001, 9002, 9003, 9004]);
+    const o1 = byNum.get(9001)!;
+    expect(o1).toMatchObject({ status: "delivered", customerId: seed.customers.bar, dueTotalCents: 74000 });
+    expect(o1.internalNotes).toContain("Ligar antes");
+    expect(await financeOf(o1.id)).toMatchObject({ dueCents: 74000, paidCents: 30000 });
+    const rev1 = await owner((db) => db.select().from(revenueEntries).where(eq(revenueEntries.orderId, o1.id)));
+    expect(rev1.reduce((a, r) => a + r.amountCents, 0)).toBe(74000);
+    const o2 = byNum.get(9002)!;
+    expect(o2.status).toBe("confirmed");
+    expect(o2.deliveryFeeCents).toBe(2000);
+    expect(o2.consignedPotentialCents).toBe(60000);
+    const [ch2] = await owner((db) => db.select().from(charges).where(eq(charges.orderId, o2.id)));
+    expect(ch2).toMatchObject({ amountCents: 50000, dueDate: future, boletoCode: "77" });
+    expect((await owner((db) => db.select().from(agendaTasks).where(eq(agendaTasks.orderId, o2.id)))).length).toBeGreaterThan(0);
+    const [newCust] = await owner((db) => db.select().from(customers).where(eq(customers.id, o2.customerId)));
+    expect(newCust).toMatchObject({ name: "Cliente Novo Importado", kind: "event" });
+    const o3 = byNum.get(9003)!;
+    expect(o3.status).toBe("cancelled");
+    expect(await owner((db) => db.select().from(charges).where(eq(charges.orderId, o3.id)))).toHaveLength(0);
+    const o4 = byNum.get(9004)!;
+    expect(o4.status).toBe("closed");
+    const pays4 = await owner((db) => db.select().from(payments).where(eq(payments.orderId, o4.id)));
+    expect(pays4.map((p) => p.amountCents)).toEqual([75000]);
+    expect((await owner((db) => db.select().from(products).where(eq(products.name, "JK ULTRA")))).length).toBe(1);
+    expect((await owner((db) => db.select().from(technicalServices).where(eq(technicalServices.name, "Visita técnica importada")))).length).toBe(1);
+
+    const again = await importOrders(admin, { dryRun: false, sheets });
+    expect(again).toMatchObject({ created: 0, existing: 4 });
+    const next = await saveOrder(admin, { customerId: seed.customers.bar, orderDate: today, items: [{ variantId: seed.variants.pilsen30, modality: "sale", quantity: 1 }] });
+    expect(next.number).toBeGreaterThan(9004);
+  });
+});
+
 describe("Excluir pedido", () => {
   it("confirmado: cancela, libera reserva e some das listas; exige motivo e permissão; bloqueia com recebimento", async () => {
     const { deleteOrder } = await import("@/server/services/orders");

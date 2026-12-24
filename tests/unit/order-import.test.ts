@@ -1,0 +1,115 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildCustomerIndex,
+  codeNumber,
+  matchCustomer,
+  matchProduct,
+  parseBase44Workbook,
+  parseDateTime,
+  parseMethod,
+  parseMoneyCents,
+  parseStatus,
+} from "@/domain/order-import";
+import { readXlsxSheets } from "@/domain/xlsx";
+import { storedZip } from "./zip-helper";
+
+describe("importação de pedidos: conversões", () => {
+  it("valores, datas, status, formas de pagamento e número do código", () => {
+    expect(parseMoneyCents("279.9999999999999")).toBe(28000);
+    expect(parseMoneyCents("R$ 1.234,56")).toBe(123456);
+    expect(parseMoneyCents("")).toBeNull();
+    expect(parseDateTime("2026-12-01 10:00")).toEqual({ date: "2026-12-01", time: "10:00" });
+    expect(parseDateTime("05/12/2026")).toEqual({ date: "2026-12-05", time: null });
+    expect(parseDateTime("46357.5")).toEqual({ date: "2026-12-01", time: "12:00" });
+    expect(["Confirmado", "Entregue", "Recolhido", "Cancelado", "???"].map(parseStatus)).toEqual(["confirmed", "delivered", "picked_up", "cancelled", null]);
+    expect(["PIX", "Boleto", "Dinheiro", "Cartão de Crédito", "Não informado"].map(parseMethod)).toEqual(["pix", "boleto", "cash", "credit", null]);
+    expect(codeNumber("PED-202612-00525")).toBe(525);
+  });
+});
+
+describe("importação de pedidos: nomes", () => {
+  const customers = [
+    { id: "a", name: "Bruno Teixeira", legalName: "" },
+    { id: "b", name: "Célia Moura Fictícia Prado", legalName: "" },
+    { id: "c", name: "AUTOPECAS EXEMPLO", legalName: "AUTOPECAS EXEMPLO LTDA" },
+    { id: "d", name: "Rita Lopes", legalName: "" },
+    { id: "e", name: "Rita Lopes", legalName: "" },
+    { id: "f", name: "PAULO TESTE DOS SANTOS (SETS)", legalName: "" },
+  ];
+  const index = buildCustomerIndex(customers);
+  it("liga por nome sem acento/maiúsculas, sem “(SETS)” e por nome parcial", () => {
+    expect(matchCustomer("bruno teixeira ", index)).toMatchObject({ id: "a", how: "exact" });
+    expect(matchCustomer("Celia Moura Ficticia Prado (SETS)", index)).toMatchObject({ id: "b", how: "partial" });
+    expect(matchCustomer("AUTOPECAS", index)).toMatchObject({ id: "c", how: "partial" });
+    expect(matchCustomer("Rita Lopes", index)).toMatchObject({ id: null, how: "ambiguous", candidates: ["d", "e"] });
+    expect(matchCustomer("Gil Amaral dos Santos (SETS)", index)).toMatchObject({ id: null, how: "none" });
+  });
+  it("liga produtos por nome, ignorando JK/VINHO e acentos", () => {
+    const products = [
+      { name: "JK GOLD", brand: "NEW GOLD" },
+      { name: "JK VINHO ROSÊ", brand: "BRASSER" },
+      { name: "JK PILSEN", brand: "BRASSER" },
+    ];
+    expect(matchProduct({ product: "GOLD", brand: "GOLD" }, products)?.name).toBe("JK GOLD");
+    expect(matchProduct({ product: "JK ROSÉ", brand: "VINHO ROSÉ" }, products)?.name).toBe("JK VINHO ROSÊ");
+    expect(matchProduct({ product: "jk pilsen", brand: "" }, products)?.name).toBe("JK PILSEN");
+    expect(matchProduct({ product: "JK ULTRA", brand: "ULTRA" }, products)).toBeNull();
+  });
+});
+
+describe("importação de pedidos: planilha", () => {
+  it("lê várias abas do .xlsx e monta pedidos, itens, serviços e pagamentos", async () => {
+    const cell = (ref: string, v: string) => `<c r="${ref}" t="inlineStr"><is><t>${v}</t></is></c>`;
+    const row = (n: number, vals: string[]) => `<row r="${n}">${vals.map((v, i) => cell(String.fromCharCode(65 + i) + n, v)).join("")}</row>`;
+    const sheet = (rows: string[][]) => `<worksheet><sheetData>${rows.map((r, i) => row(i + 1, r)).join("")}</sheetData></worksheet>`;
+    const zip = storedZip({
+      "xl/workbook.xml":
+        '<workbook><sheets><sheet name="Resumo" sheetId="1" r:id="rId1"/><sheet name="Itens" sheetId="2" r:id="rId2"/><sheet name="Pedidos" sheetId="3" r:id="rId3"/><sheet name="Pagamentos" sheetId="4" r:id="rId4"/></sheets></workbook>',
+      "xl/_rels/workbook.xml.rels":
+        '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Target="worksheets/sheet3.xml"/><Relationship Id="rId4" Target="worksheets/sheet4.xml"/></Relationships>',
+      "xl/worksheets/sheet1.xml": sheet([["Resumo"]]),
+      "xl/worksheets/sheet2.xml": sheet([
+        ["Nº do pedido", "Produto", "Tamanho (L)", "Unidade", "Quantidade", "Preço unitário", "Acréscimo", "Valor do item", "Tipo do item", "Avulso", "Consignação: status"],
+        ["PED-1", "JK GOLD", "30", "barril", "2", "280", "0", "560", "venda", "Não", "pendente"],
+        ["PED-1", "Coca 2L", "0", "Unidade", "1", "12", "0", "12", "venda", "Sim", "pendente"],
+        ["PED-1", "JK PILSEN", "30", "barril", "1", "345", "0", "345", "consignado", "Não", "consumido"],
+        ["PED-1", "JK PILSEN", "30", "barril", "1.5", "345", "0", "345", "brinde?", "Não", ""],
+      ]),
+      "xl/worksheets/sheet3.xml": sheet([
+        ["Nº do pedido", "Data do pedido", "Data de entrega", "Cliente", "Status do pedido", "Forma de pagamento", "Valor total", "Valor líquido a pagar", "Já pago"],
+        ["PED-1", "2026-12-01", "2026-12-02 10:00", "Bar & Cia", "Entregue", "PIX", "917", "917", "100"],
+        ["PED-1", "2026-12-01", "", "Repetido", "Entregue", "PIX", "1", "1", "0"],
+        ["PED-2", "2026-12-01", "", "Outro", "Rascunho", "PIX", "1", "1", "0"],
+      ]),
+      "xl/worksheets/sheet4.xml": sheet([
+        ["Nº do pedido", "Data do pagamento", "Tipo", "Valor", "Forma"],
+        ["PED-1", "2026-12-02 11:00", "Pagamento", "100", "PIX"],
+        ["PED-1", "2026-12-02 11:05", "Estorno", "50", "PIX"],
+      ]),
+    });
+    const sheets = await readXlsxSheets(zip);
+    expect(sheets.map((s) => s.name)).toEqual(["Resumo", "Itens", "Pedidos", "Pagamentos"]);
+    const wb = parseBase44Workbook(sheets);
+    expect(wb.orders).toHaveLength(1);
+    expect(wb.orders[0]).toMatchObject({ code: "PED-1", number: 1, client: "Bar & Cia", status: "delivered", deliveryDate: "2026-12-02", deliveryTime: "10:00", dueCents: 91700, paidCents: 10000, method: "pix" });
+    expect(wb.items.map((i) => [i.product, i.loose, i.consumed, i.quantity])).toEqual([
+      ["JK GOLD", false, false, 2],
+      ["Coca 2L", true, false, 1],
+      ["JK PILSEN", false, true, 1],
+    ]);
+    expect(wb.payments.map((p) => [p.amountCents, p.reversal])).toEqual([
+      [10000, false],
+      [5000, true],
+    ]);
+    expect(wb.errors.map((e) => [e.sheet, e.line])).toEqual([
+      ["Pedidos", 3],
+      ["Pedidos", 4],
+      ["Itens", 5],
+    ]);
+  });
+
+  it("avisa quando falta a aba de pedidos ou de itens", () => {
+    expect(parseBase44Workbook([{ name: "Clientes", rows: [["Nome"]] }]).errors[0].message).toMatch(/Pedidos/);
+    expect(parseBase44Workbook([{ name: "Pedidos", rows: [["Nº do pedido"]] }]).errors[0].message).toMatch(/Itens/);
+  });
+});

@@ -340,7 +340,7 @@ export function equipmentPeriod(d: { deliveryDate: string | null; eventDate: str
   return { start, end: end > start ? end : new Date(start.getTime() + 3600000) };
 }
 
-function totalsSummary(t: OrderTotals) {
+export function totalsSummary(t: OrderTotals) {
   return {
     salesSubtotalCents: t.salesSubtotalCents,
     consignedPotentialCents: t.consignedPotentialCents,
@@ -614,7 +614,7 @@ const SERVICE_TASK_KIND: Record<string, string> = {
 };
 
 /** Cria/atualiza compromissos do pedido preservando atribuições e etapas concluídas. */
-async function syncTasks(tx: Tx, orderId: string, ctx: Ctx) {
+export async function syncTasks(tx: Tx, orderId: string, ctx: Ctx) {
   const [o] = await tx.select().from(orders).where(eq(orders.id, orderId));
   const [cust] = await tx.select({ name: customers.name }).from(customers).where(eq(customers.id, o.customerId));
   const items = await tx.select().from(orderItems).where(eq(orderItems.orderId, orderId));

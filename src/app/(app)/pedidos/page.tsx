@@ -35,6 +35,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
         actions={
           <>
             {full ? <LinkButton href="/pedidos/consignacoes">Consignações pendentes</LinkButton> : null}
+            {can(ctx, "orders.create") && can(ctx, "finance.payment_register") ? <LinkButton href="/pedidos/importar">Importar pedidos</LinkButton> : null}
             {can(ctx, "orders.create") ? (
               <LinkButton href="/pedidos/novo" variant="primary">
                 Novo pedido

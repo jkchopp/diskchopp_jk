@@ -83,29 +83,49 @@ function colIndex(ref: string): number {
   return n - 1;
 }
 
-/** Converte a primeira aba de um .xlsx em linhas de texto (linha 1 da planilha = índice 0). */
-export async function readXlsx(bytes: ArrayBuffer | Uint8Array): Promise<string[][]> {
+export interface XlsxSheet {
+  name: string;
+  rows: string[][];
+}
+
+/** Lê todas as abas de um .xlsx, na ordem do arquivo (linha 1 da planilha = índice 0). */
+export async function readXlsxSheets(bytes: ArrayBuffer | Uint8Array): Promise<XlsxSheet[]> {
   const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   const entries = zipEntries(u8);
   const get = async (name: string) => {
     const e = entries.get(name);
     return e ? readEntry(u8, e) : null;
   };
-  // Primeira aba: workbook.xml → rels → arquivo da planilha.
-  let sheetPath = "xl/worksheets/sheet1.xml";
   const wb = await get("xl/workbook.xml");
   const rels = await get("xl/_rels/workbook.xml.rels");
-  const rid = wb ? /<sheet\b[^>]*\br:id="([^"]+)"/.exec(wb)?.[1] : undefined;
-  if (rid && rels) {
-    const rel = [...rels.matchAll(/<Relationship\b([^>]*)\/?>/g)].map((m) => m[1]).find((a) => attr(a, "Id") === rid);
+  const relList = rels ? [...rels.matchAll(/<Relationship\b([^>]*)\/?>/g)].map((m) => m[1]) : [];
+  const defs = wb ? [...wb.matchAll(/<sheet\b([^>]*)\/?>/g)].map((m) => m[1]) : [];
+  const paths: { name: string; path: string }[] = [];
+  defs.forEach((d, i) => {
+    const rid = attr(d, "r:id");
+    const rel = rid ? relList.find((a) => attr(a, "Id") === rid) : undefined;
     const target = rel ? attr(rel, "Target") : undefined;
-    if (target) sheetPath = target.startsWith("/") ? target.slice(1) : `xl/${target.replace(/^\.\//, "")}`;
-  }
-  const sheet = await get(sheetPath);
-  if (!sheet) throw new Error("aba");
+    const path = target ? (target.startsWith("/") ? target.slice(1) : `xl/${target.replace(/^\.\//, "")}`) : `xl/worksheets/sheet${i + 1}.xml`;
+    paths.push({ name: unescapeXml(attr(d, "name") ?? `Planilha${i + 1}`), path });
+  });
+  if (paths.length === 0) paths.push({ name: "Planilha1", path: "xl/worksheets/sheet1.xml" });
   const ssXml = await get("xl/sharedStrings.xml");
   const shared = ssXml ? [...ssXml.matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g)].map((m) => texts(m[1])) : [];
+  const out: XlsxSheet[] = [];
+  for (const p of paths) {
+    const sheet = await get(p.path);
+    if (sheet) out.push({ name: p.name, rows: parseSheet(sheet, shared) });
+  }
+  if (out.length === 0) throw new Error("aba");
+  return out;
+}
 
+/** Converte a primeira aba de um .xlsx em linhas de texto (linha 1 da planilha = índice 0). */
+export async function readXlsx(bytes: ArrayBuffer | Uint8Array): Promise<string[][]> {
+  return (await readXlsxSheets(bytes))[0].rows;
+}
+
+function parseSheet(sheet: string, shared: string[]): string[][] {
   const table: string[][] = [];
   let next = 0;
   for (const rm of sheet.matchAll(/<row\b([^>]*)>([\s\S]*?)<\/row>/g)) {

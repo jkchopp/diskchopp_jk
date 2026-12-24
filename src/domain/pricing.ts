@@ -21,13 +21,14 @@ export type Modality = "sale" | "consignment" | "bonus";
 export type PriceBasis = "liter" | "barrel";
 export type PriceOrigin = "manual" | "customer_variant" | "customer_product" | "variant_default" | "bonus";
 
-export const PRICE_ORIGIN_LABEL: Record<PriceOrigin | "missing", string> = {
+export const PRICE_ORIGIN_LABEL: Record<PriceOrigin | "missing" | "import", string> = {
   manual: "Manual",
   customer_variant: "Cliente (litragem)",
   customer_product: "Cliente (produto/L)",
   variant_default: "Tabela padrão",
   bonus: "Bonificação",
   missing: "Sem preço — informe manual",
+  import: "Importado (Base44)",
 };
 
 export interface VariantPricing {
