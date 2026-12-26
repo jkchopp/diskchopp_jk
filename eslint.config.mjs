@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // pdf.js copiado no build (scripts/copy-pdfjs.mjs)
+    "public/pdfjs/**",
   ]),
 ]);
 

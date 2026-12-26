@@ -12,7 +12,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     const ctx = await requireActionCtx();
     const params0 = new URL(req.url).searchParams;
     const pdf = await renderOrderPdf(ctx, id, parsePdfOptions(params0));
-    // "Baixar PDF" pede attachment; "Abrir / imprimir" abre inline com o mesmo nome ao salvar.
+    // "Baixar PDF" pede attachment; "Abrir PDF" abre inline com o mesmo nome ao salvar.
     return new NextResponse(new Uint8Array(pdf.bytes), {
       headers: {
         "Content-Type": "application/pdf",

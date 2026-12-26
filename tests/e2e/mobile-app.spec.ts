@@ -134,7 +134,7 @@ test("pedido completo no celular: etapas, salvar, pagamento parcial, consigna√ß√
   await page.getByRole("button", { name: "PDF" }).click();
   const dlg = page.getByRole("dialog", { name: "PDF do pedido (A4)" });
   await expect(dlg.getByRole("button", { name: "2 vias (JK + cliente)" })).toHaveAttribute("aria-pressed", "true");
-  await expect(dlg.getByRole("link", { name: "Abrir / imprimir" })).toHaveAttribute("href", /cor=laranja&vias=2/);
+  await expect(dlg.getByRole("link", { name: "Imprimir" })).toHaveAttribute("href", /cor=laranja&vias=2/);
   await dlg.getByRole("button", { name: "Preto e branco" }).click();
   await expect(dlg.getByRole("link", { name: "Baixar PDF" })).toHaveAttribute("href", /cor=pb&vias=2/);
   const pdf = await page.request.get(`${orderUrl}/pdf?cor=pb&vias=2`);

@@ -7,7 +7,7 @@ type Via = "ambas" | "cliente" | "jk";
 
 /**
  * Escolha de impressão do PDF (A4): cores e vias. Padrão: laranja econômico, 2 vias (Cliente + JK CHOPP).
- * O mesmo gerador atende "Abrir / imprimir" (inline) e "Baixar PDF" (attachment). O nome do arquivo vem
+ * "Imprimir" abre a tela de impressão do aparelho direto; "Abrir PDF" (inline) e "Baixar PDF" (attachment) usam o mesmo gerador. O nome do arquivo vem
  * do servidor no Content-Disposition (UTF-8) e também no atributo `download`, para desktop e Android.
  */
 export function PdfOptions({ orderId, filenames }: { orderId: string; filenames: Record<Via, string> }) {
@@ -71,8 +71,11 @@ export function PdfOptions({ orderId, filenames }: { orderId: string; filenames:
             <a className={btnCls("secondary", "min-h-11")} href={`${href}&download=1`} download={filenames[via]}>
               Baixar PDF
             </a>
-            <a className={btnCls("primary", "min-h-11")} href={href} target="_blank" rel="noopener">
-              Abrir / imprimir
+            <a className={btnCls("secondary", "min-h-11")} href={href} target="_blank" rel="noopener">
+              Abrir PDF
+            </a>
+            <a className={btnCls("primary", "min-h-11")} href={`/imprimir/pedidos/${orderId}?cor=${cor}&vias=${vias}`} data-testid="pdf-print">
+              Imprimir
             </a>
           </div>
         </div>

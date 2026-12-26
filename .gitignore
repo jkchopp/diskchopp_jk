@@ -45,3 +45,6 @@ next-env.d.ts
 /test-results
 /playwright-report
 !.env.test
+
+# pdf.js copiado no build (scripts/copy-pdfjs.mjs)
+/public/pdfjs/

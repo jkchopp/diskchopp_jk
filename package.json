@@ -3,8 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "node scripts/copy-pdfjs.mjs && next dev",
+    "build": "node scripts/copy-pdfjs.mjs && next build",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
@@ -26,6 +26,7 @@
     "@supabase/supabase-js": "^2.120.0",
     "drizzle-orm": "^0.45.4",
     "next": "16.5.1",
+    "pdfjs-dist": "^6.5.438",
     "pdfkit": "^0.21.0",
     "pg": "^8.23.1",
     "react": "19.3.1",
