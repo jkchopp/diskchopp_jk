@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
-import { Alert, Badge, btnCls, Card, inputCls, Table, Td } from "@/components/ui";
+import { Alert, Badge, btnCls, Card, Table, Td } from "@/components/ui";
+import { SearchSelect } from "@/components/search-select";
 import { formatDateBR } from "@/domain/dates";
 import { formatBRL } from "@/domain/money";
 import { normName } from "@/domain/order-import";
@@ -228,33 +229,30 @@ function CustomerChoices({ result, choices, disabled, onChoose }: { result: Orde
                 <span className="text-xs text-stone-500 dark:text-stone-400">{c.orders === 1 ? "1 pedido" : `${c.orders} pedidos`}</span>
                 <Badge tone={HOW[c.how].tone}>{HOW[c.how].label}</Badge>
               </div>
-              <select className={inputCls} value={value} disabled={disabled} onChange={(e) => onChoose(c.client, e.target.value)} aria-label={`Cadastro para ${c.client}`}>
-                <option value="new">Criar novo cliente “{c.client}”</option>
-                {c.candidates.length ? (
-                  <optgroup label="Sugestões">
-                    {c.candidates.map((x) => (
-                      <option key={x.id} value={x.id}>
-                        {x.label}
-                      </option>
-                    ))}
-                  </optgroup>
-                ) : null}
-                <optgroup label="Todos os clientes">
-                  {result.customerOptions
-                    .filter((o) => !suggested.has(o.id))
-                    .map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {o.label}
-                      </option>
-                    ))}
-                </optgroup>
-              </select>
+              <SearchSelect
+                value={value}
+                disabled={disabled}
+                onChange={(v) => onChoose(c.client, v)}
+                ariaLabel={`Cadastro para ${c.client}`}
+                searchPlaceholder="Pesquisar cliente pelo nome, cidade ou telefone"
+                options={[
+                  { value: "new", label: `Criar novo cliente “${c.client}”` },
+                  ...c.candidates.map((x) => ({ ...splitLabel(x.label, x.id), group: "Sugestões" })),
+                  ...result.customerOptions.filter((o) => !suggested.has(o.id)).map((o) => ({ ...splitLabel(o.label, o.id), group: "Todos os clientes" })),
+                ]}
+              />
             </li>
           );
         })}
       </ul>
     </div>
   );
+}
+
+/** "Nome — razão · cidade · fone" vira nome em destaque e o resto como detalhe. */
+function splitLabel(label: string, value: string) {
+  const i = label.indexOf(" — ");
+  return i < 0 ? { value, label } : { value, label: label.slice(0, i), hint: label.slice(i + 3) };
 }
 
 function Creations({ result }: { result: OrderImportResult }) {

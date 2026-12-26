@@ -3,18 +3,19 @@
 import { useState } from "react";
 import { ActionForm, ConfirmAction, SelectField, SubmitButton, TextArea, TextField } from "@/components/forms";
 import { btnCls } from "@/components/ui";
+import { SearchSelectField, type SearchOption } from "@/components/search-select";
 import { TASK_KIND_LABEL } from "@/domain/labels";
 import { completeTaskAction, fixAddressAction, reorderRouteAction, saveTaskAction } from "./actions";
 
 type Opt = { value: string; label: string };
 
-export function TaskForm({ people, customers, date }: { people: Opt[]; customers: Opt[]; date: string }) {
+export function TaskForm({ people, customers, date }: { people: Opt[]; customers: SearchOption[]; date: string }) {
   return (
     <ActionForm action={saveTaskAction} resetOnSuccess>
       <div className="grid gap-3 sm:grid-cols-4">
         <SelectField label="Tipo" name="kind" options={Object.entries(TASK_KIND_LABEL).map(([value, label]) => ({ value, label }))} />
         <TextField label="Título" name="title" required className="sm:col-span-2" />
-        <SelectField label="Cliente" name="customerId" placeholder="—" options={customers} />
+        <SearchSelectField label="Cliente" name="customerId" placeholder="—" emptyLabel="Nenhum" options={customers} />
         <SelectField label="Responsável" name="assignedTo" placeholder="Sem responsável" options={people} />
         <TextField label="Data" name="scheduledDate" type="date" defaultValue={date} required />
         <TextField label="Janela início" name="windowStart" type="time" />

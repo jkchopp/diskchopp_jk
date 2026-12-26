@@ -8,7 +8,7 @@ import { Card, DL, PageHeader, StatusBadge, Table, Td } from "@/components/ui";
 import { requirePageCtx } from "@/server/auth/current";
 import { can } from "@/server/context";
 import { NotFoundError } from "@/server/errors";
-import { customerOptions } from "@/server/services/customers";
+import { allCustomerOptions, customerHint } from "@/server/services/customers";
 import { getEquipment } from "@/server/services/equipment";
 import { listActivePeople } from "@/server/services/users";
 import { AvailabilityForm, EquipmentForm, MoveForm } from "../forms";
@@ -49,7 +49,7 @@ export default async function EquipmentDetail({ params }: { params: Promise<{ id
   }
   const canEdit = can(ctx, "equipment.edit");
   const showValue = e.internalValueCents !== null;
-  const [custs, people] = canEdit ? await Promise.all([customerOptions(ctx, ""), listActivePeople(ctx)]) : [[], []];
+  const [custs, people] = canEdit ? await Promise.all([allCustomerOptions(ctx), listActivePeople(ctx)]) : [[], []];
   return (
     <>
       <PageHeader title={`${e.code} — ${e.name}`} subtitle={<StatusBadge labels={EQUIPMENT_STATUS_LABEL} tones={EQUIPMENT_STATUS_TONE} value={e.status} />} />
@@ -89,7 +89,7 @@ export default async function EquipmentDetail({ params }: { params: Promise<{ id
           </Card>
           {canEdit ? (
             <Card title="Registrar movimentação">
-              <MoveForm equipmentId={e.id} customers={custs.map((c) => ({ id: c.id, name: c.name }))} people={people} />
+              <MoveForm equipmentId={e.id} customers={custs.map((c) => ({ id: c.id, name: c.name, hint: customerHint(c) }))} people={people} />
             </Card>
           ) : null}
         </div>

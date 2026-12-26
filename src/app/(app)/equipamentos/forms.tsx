@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ActionForm, SelectField, SubmitButton, TextArea, TextField } from "@/components/forms";
+import { SearchSelectField } from "@/components/search-select";
 import { Alert } from "@/components/ui";
 import { availabilityCheckAction, moveEquipmentAction, saveEquipmentAction } from "./actions";
 
@@ -39,7 +40,7 @@ const KINDS = [
   { value: "write_off", label: "Baixa patrimonial" },
 ];
 
-export function MoveForm({ equipmentId, customers, people }: { equipmentId: string; customers: { id: string; name: string }[]; people: { id: string; name: string }[] }) {
+export function MoveForm({ equipmentId, customers, people }: { equipmentId: string; customers: { id: string; name: string; hint?: string }[]; people: { id: string; name: string }[] }) {
   const [kind, setKind] = useState("sanitization");
   const needsCustomer = kind === "fix" || kind === "transfer";
   return (
@@ -47,7 +48,7 @@ export function MoveForm({ equipmentId, customers, people }: { equipmentId: stri
       <input type="hidden" name="equipmentId" value={equipmentId} />
       <div className="grid gap-3 sm:grid-cols-3">
         <SelectField label="Movimentação" name="kind" value={kind} onChange={(e) => setKind(e.target.value)} options={KINDS} />
-        {needsCustomer ? <SelectField label="Cliente" name="customerId" placeholder="Selecione" options={customers.map((c) => ({ value: c.id, label: c.name }))} /> : null}
+        {needsCustomer ? <SearchSelectField label="Cliente" name="customerId" placeholder="Selecione" required options={customers.map((c) => ({ value: c.id, label: c.name, hint: c.hint }))} /> : null}
         <TextField label="Local" name="location" />
         <SelectField label="Responsável" name="responsibleUserId" placeholder="—" options={people.map((p) => ({ value: p.id, label: p.name }))} />
         {needsCustomer ? <TextField label="Previsão de retirada" name="expectedReturnDate" type="date" /> : null}

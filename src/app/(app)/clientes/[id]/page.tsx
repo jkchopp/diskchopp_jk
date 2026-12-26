@@ -4,12 +4,13 @@ import { notFound } from "next/navigation";
 import { formatDateBR, formatDateTimeBR, todayISO } from "@/domain/dates";
 import { CUSTOMER_KIND_LABEL, EQUIPMENT_STATUS_LABEL, FUNNEL_STAGES, ORDER_STATUS_LABEL, ORDER_STATUS_TONE, PARTNERSHIP_STAGES, SERVICE_STATUS_LABEL } from "@/domain/labels";
 import { formatBRL, formatPerLiter } from "@/domain/money";
-import { ConfirmAction, SelectField } from "@/components/forms";
+import { ConfirmAction } from "@/components/forms";
 import { Badge, Card, DL, LinkButton, Money, PageHeader, Stat, StatusBadge, Table, Td } from "@/components/ui";
 import { requirePageCtx } from "@/server/auth/current";
 import { can } from "@/server/context";
 import { NotFoundError } from "@/server/errors";
-import { customerOptions, documentDuplicates, getCustomer360 } from "@/server/services/customers";
+import { allCustomerOptions, customerHint, documentDuplicates, getCustomer360 } from "@/server/services/customers";
+import { SearchSelectField } from "@/components/search-select";
 import { formatTaxId } from "@/domain/tax-id";
 import { VERIFICATION_LABEL, type RegistryInfo } from "@/domain/registry";
 import { listProducts } from "@/server/services/products";
@@ -41,7 +42,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   const [prods, people, mergeCandidates, sameDoc] = await Promise.all([
     canPrices ? listProducts(ctx) : Promise.resolve([]),
     canEdit ? listActivePeople(ctx) : Promise.resolve([]),
-    canEdit && can(ctx, "customers.merge") ? customerOptions(ctx, "", c.kind as "fixed" | "event") : Promise.resolve([]),
+    canEdit && can(ctx, "customers.merge") ? allCustomerOptions(ctx, c.kind as "fixed" | "event") : Promise.resolve([]),
     c.document && !c.mergedIntoId ? documentDuplicates(ctx, c.id, c.document) : Promise.resolve([]),
   ]);
   const today = todayISO();
@@ -323,7 +324,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
         <Card title="Cadastro duplicado?" className="mt-4">
           <p className="mb-2 text-sm">Mescla este cadastro em outro. Pedidos, preços, interações e saldos passam para o destino; este cadastro fica inativo apontando para o destino. A ação é auditada.</p>
           <ConfirmAction action={mergeCustomersAction} label="Mesclar cadastro" title="Mesclar clientes" requireReason hidden={{ sourceId: c.id }} description={`Origem: ${c.name}. Escolha o cadastro que permanece.`}>
-            <SelectField label="Cadastro de destino" name="targetId" required options={mergeCandidates.filter((m) => m.id !== c.id).map((m) => ({ value: m.id, label: `${m.name} ${m.phone ? `· ${m.phone}` : ""}` }))} />
+            <SearchSelectField label="Cadastro de destino" name="targetId" required options={mergeCandidates.filter((m) => m.id !== c.id).map((m) => ({ value: m.id, label: m.name, hint: customerHint(m) }))} />
           </ConfirmAction>
         </Card>
       ) : null}

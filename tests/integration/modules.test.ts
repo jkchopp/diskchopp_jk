@@ -13,7 +13,7 @@ import { ctxFor, seedDemoOrders } from "@/server/seed-demo";
 import type { Ctx } from "@/server/context";
 import { endCustomerPrice, listCustomerPrices, setCustomerPrices } from "@/server/services/customers";
 import { accountBalances, cashFlow, createTransfer, receivables, revenueAndCogs } from "@/server/services/finance";
-import { getCustomer360 } from "@/server/services/customers";
+import { customerOptions, getCustomer360, saveCustomer } from "@/server/services/customers";
 import { dashboard } from "@/server/services/metrics";
 import { listProducts } from "@/server/services/products";
 import { updateSettings, validateLogoDataUrl, getSettings } from "@/server/services/settings";
@@ -33,6 +33,19 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await getPool().end();
+});
+
+describe("Busca de clientes", () => {
+  it("ignora acentos e maiúsculas, aceita palavras soltas, razão social e telefone", async () => {
+    const addr = { street: "Rua Teste", number: "1", district: "Centro", city: "Cidade Exemplo", state: "SP" };
+    await saveCustomer(admin, { kind: "fixed", personType: "pj", name: "Bar do Gaúcho Exemplo", legalName: "COMERCIO FICTICIO DE BEBIDAS LTDA", phone: "18 99999-1234", address: addr });
+    const names = async (q: string) => (await customerOptions(admin, q)).map((c) => c.name);
+    expect(await names("gaucho")).toContain("Bar do Gaúcho Exemplo");
+    expect(await names("GAÚCHO bar")).toContain("Bar do Gaúcho Exemplo");
+    expect(await names("ficticio bebidas")).toContain("Bar do Gaúcho Exemplo");
+    expect(await names("99999-1234")).toContain("Bar do Gaúcho Exemplo");
+    expect(await names("gaucho inexistente")).not.toContain("Bar do Gaúcho Exemplo");
+  });
 });
 
 describe("Relatórios e exportações", () => {

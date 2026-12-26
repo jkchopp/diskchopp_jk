@@ -7,7 +7,7 @@ import { Badge, Card, FilterBar, FilterField, inputCls, LinkButton, PageHeader }
 import { requirePageCtx } from "@/server/auth/current";
 import { can } from "@/server/context";
 import { listDrivers, listTasks } from "@/server/services/agenda";
-import { customerOptions } from "@/server/services/customers";
+import { allCustomerOptions, customerHint } from "@/server/services/customers";
 import { qs } from "../../_lib/period";
 import { cancelTaskAction } from "./actions";
 import { CompleteTask, TaskForm } from "./forms";
@@ -37,7 +37,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
   const [rows, people, custs] = await Promise.all([
     listTasks(ctx, { from, to, assignedTo: full ? sp.who || undefined : undefined, kind, status, city: sp.city?.slice(0, 60) || undefined }),
     full ? listDrivers(ctx) : Promise.resolve([]),
-    can(ctx, "agenda.edit") ? customerOptions(ctx, "") : Promise.resolve([]),
+    can(ctx, "agenda.edit") ? allCustomerOptions(ctx) : Promise.resolve([]),
   ]);
   const step = view === "day" ? 1 : view === "week" ? 7 : 0;
   const prev = step ? addDays(date, -step) : addDays(from, -1);
@@ -236,7 +236,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
 
       {canEdit ? (
         <Card title="Nova tarefa" className="mt-6">
-          <TaskForm date={date} people={people.map((p) => ({ value: p.id, label: p.name }))} customers={custs.map((c) => ({ value: c.id, label: c.name }))} />
+          <TaskForm date={date} people={people.map((p) => ({ value: p.id, label: p.name }))} customers={custs.map((c) => ({ value: c.id, label: c.name, hint: customerHint(c) }))} />
         </Card>
       ) : null}
     </>

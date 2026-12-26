@@ -575,16 +575,45 @@ export async function deleteCustomerPrice(ctx: Ctx, priceId: string) {
   });
 }
 
-export async function customerOptions(ctx: Ctx, q: string, kind?: "fixed" | "event") {
+const ACCENTS_FROM = "áàâãäåéèêëíìîïóòôõöúùûüçñ";
+const ACCENTS_TO = "aaaaaaeeeeiiiiooooouuuucn";
+/** Minúsculas e sem acentos no SQL (sem depender da extensão unaccent). */
+const foldSql = (col: unknown) => sql`translate(lower(${col}), ${ACCENTS_FROM}, ${ACCENTS_TO})`;
+export function foldText(s: string): string {
+  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+/** Busca de clientes por nome, razão social, telefone ou documento; ignora acentos e maiúsculas. */
+export async function customerOptions(ctx: Ctx, q: string, kind?: "fixed" | "event", limit = 30) {
   requireAny(ctx, ["customers.view", "orders.create", "orders.view"]);
+  const words = foldText(q).split(" ").filter(Boolean).slice(0, 6);
+  const d = digits(q);
+  const doc = cleanTaxId(q).replace(/[^0-9A-Z]/g, "");
+  const textMatch = words.length
+    ? and(...words.map((w) => or(sql`${foldSql(customers.name)} like ${ilikeTerm(w)}`, sql`${foldSql(customers.legalName)} like ${ilikeTerm(w)}`)!))
+    : undefined;
+  const search = q.trim()
+    ? or(textMatch, d.length >= 3 ? ilike(customers.phone, `%${d}%`) : undefined, doc.length >= 3 ? ilike(customers.document, `%${doc}%`) : undefined)
+    : undefined;
   return withUser(ctx.user.id, (tx) =>
     tx
-      .select({ id: customers.id, name: customers.name, kind: customers.kind, phone: customers.phone, document: customers.document, address: customers.address, contacts: customers.contacts })
+      .select({ id: customers.id, name: customers.name, legalName: customers.legalName, kind: customers.kind, phone: customers.phone, document: customers.document, address: customers.address, contacts: customers.contacts })
       .from(customers)
-      .where(and(isNull(customers.mergedIntoId), kind ? eq(customers.kind, kind) : undefined, q ? or(ilike(customers.name, ilikeTerm(q)), ilike(customers.phone, `%${digits(q) || q}%`))! : undefined))
+      .where(and(isNull(customers.mergedIntoId), kind ? eq(customers.kind, kind) : undefined, search))
       .orderBy(asc(customers.name))
-      .limit(30),
+      .limit(limit),
   );
+}
+
+/** Todos os clientes (para listas com pesquisa no navegador). */
+export async function allCustomerOptions(ctx: Ctx, kind?: "fixed" | "event") {
+  return customerOptions(ctx, "", kind, 5000);
+}
+
+/** Texto secundário de um cliente na lista: razão social, cidade e telefone. */
+export function customerHint(c: { name: string; legalName?: string | null; phone?: string | null; address?: unknown }): string {
+  const city = ((c.address ?? {}) as { city?: string }).city;
+  return [c.legalName && c.legalName.trim().toUpperCase() !== c.name.trim().toUpperCase() ? c.legalName : "", city, c.phone].filter(Boolean).join(" · ");
 }
 
 export async function paymentsByCustomer(ctx: Ctx, customerId: string) {

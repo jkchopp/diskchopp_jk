@@ -16,7 +16,7 @@ export default async function ImportOrdersPage() {
         subtitle="Traga os pedidos do Base44 com clientes, itens, cobranças e pagamentos."
         actions={<LinkButton href="/pedidos">Voltar</LinkButton>}
       />
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <ImportOrders />
         <Card title="Como funciona">
           <ol className="list-decimal space-y-2 pl-5 text-sm text-stone-600 dark:text-stone-300">

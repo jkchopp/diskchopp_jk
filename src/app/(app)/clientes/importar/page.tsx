@@ -15,7 +15,7 @@ export default async function ImportCustomersPage({ searchParams }: { searchPara
         subtitle="Cadastre vários clientes de uma vez a partir de uma planilha."
         actions={<LinkButton href="/clientes">Voltar</LinkButton>}
       />
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <ImportCustomers defaultKind={sp.tipo === "eventuais" ? "event" : "fixed"} />
         <Card title="Como preparar a planilha">
           <ol className="list-decimal space-y-2 pl-5 text-sm text-stone-600 dark:text-stone-300">
