@@ -258,7 +258,7 @@ function splitLabel(label: string, value: string) {
 function Creations({ result }: { result: OrderImportResult }) {
   const list = [
     { label: "Clientes novos", items: result.newCustomers },
-    { label: "Produtos novos (com as litragens padrão)", items: result.newProducts },
+    { label: "Produtos só do histórico (criados desativados: não aparecem no catálogo nem no pedido)", items: result.newProducts },
     { label: "Serviços novos", items: result.newServices },
     { label: "Itens avulsos (entram como acréscimo do pedido)", items: result.loose },
   ].filter((x) => x.items.length);

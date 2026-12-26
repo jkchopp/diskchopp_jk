@@ -389,14 +389,16 @@ export async function importOrders(ctx: Ctx, input: unknown): Promise<OrderImpor
     }
     for (const [client, id] of clientResolved) if (id) customerIds.set(client, id);
 
+    // Produtos que só existem no histórico do Base44 entram INATIVOS: guardam os pedidos antigos sem
+    // aparecer na escolha de produto nem no catálogo (o catálogo é o cadastrado no DISK CHOPP).
     const productIds = new Map<string, string>();
     for (const [key, p] of newProducts) {
-      const [row] = await tx.insert(products).values({ beerType: p.beerType, brand: p.brand, name: p.name, status: "active" }).returning({ id: products.id });
+      const [row] = await tx.insert(products).values({ beerType: p.beerType, brand: p.brand, name: p.name, status: "inactive" }).returning({ id: products.id });
       productIds.set(key, row.id);
       for (const liters of [...p.liters].sort((a, b) => a - b)) newVariants.set(`${row.id}:${liters}`, { productId: row.id, liters });
     }
     for (const v of newVariants.values()) {
-      const [nv] = await tx.insert(productVariants).values({ productId: v.productId, liters: v.liters, costPerLiterE4: 0, priceFixedE4: null, priceEventE4: null }).returning();
+      const [nv] = await tx.insert(productVariants).values({ productId: v.productId, liters: v.liters, costPerLiterE4: 0, priceFixedE4: null, priceEventE4: null, status: "inactive" }).returning();
       varRows.push(nv);
       await tx.insert(variantPriceHistory).values({ variantId: nv.id, version: 1, costPerLiterE4: 0, priceFixedE4: null, priceEventE4: null, changedBy: ctx.user.id, reason: "Importação Base44" });
     }

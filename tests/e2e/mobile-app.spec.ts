@@ -81,8 +81,9 @@ test("pedido completo no celular: etapas, salvar, pagamento parcial, consignaÃ§Ã
     const row = page.locator("[data-item-row]").last();
     const variant = row.getByLabel(/Produto e litragem/);
     const modSel = row.getByLabel(/Modalidade/);
-    const opts = await variant.locator("option").allTextContents();
-    await variant.selectOption({ label: opts.find((o) => o.includes("30 L") && o.includes("Pilsen"))! });
+    await variant.click();
+    await row.getByRole("combobox", { name: "Pesquisar" }).fill("pilsen 30");
+    await row.getByRole("option").first().click();
     await modSel.selectOption(modality);
   }
   await expectNoPageOverflow(page);

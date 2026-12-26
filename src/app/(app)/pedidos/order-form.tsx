@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { BOLETO_FEE_LABEL, boletoDueDate, PAYMENT_METHOD_LABEL, simulateCredit, simulateDebit, syncBoletoFeeAddition, type CreditPolicy, type PaymentMethod } from "@/domain/payments";
+import { SearchSelect } from "@/components/search-select";
 import { computeOrderTotals, DISCOUNT_BASE_LABEL, TotalsError, type DiscountBase, type OrderTotals } from "@/domain/order-totals";
 import { priceFromBasis, PRICE_ORIGIN_LABEL, type CustomerKind, type Modality, type PriceBasis } from "@/domain/pricing";
 import { bpsToPercentLabel, centsToInput, e4ToInput, formatBRL, formatPerLiter, parseCents, parseE4 } from "@/domain/money";
@@ -371,14 +372,15 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
                     <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2 sm:grid-cols-6">
                       <div className="min-[400px]:col-span-2 sm:col-span-3">
                         <Lbl>Produto e litragem</Lbl>
-                        <select aria-label={`Produto e litragem — item ${i + 1}`} disabled={itemsLocked} className={inputCls} value={it.variantId} onChange={(e) => setItem(i, { variantId: e.target.value, manual: null })} aria-invalid={Boolean(fe[`items.${i}.variantId`])}>
-                          <option value="">Selecione…</option>
-                          {options.variants.map((vv) => (
-                            <option key={vv.id} value={vv.id}>
-                              {vv.brand} · {vv.name} · {vv.liters} L
-                            </option>
-                          ))}
-                        </select>
+                        <SearchSelect
+                          ariaLabel={`Produto e litragem — item ${i + 1}`}
+                          disabled={itemsLocked}
+                          value={it.variantId}
+                          placeholder="Selecione…"
+                          searchPlaceholder="Pesquisar produto, marca ou litragem"
+                          onChange={(v) => setItem(i, { variantId: v, manual: null })}
+                          options={options.variants.map((vv) => ({ value: vv.id, label: `${vv.name} · ${vv.liters} L`, hint: vv.brand && vv.brand !== vv.name ? vv.brand : undefined }))}
+                        />
                       </div>
                       <div>
                         <Lbl>Modalidade</Lbl>

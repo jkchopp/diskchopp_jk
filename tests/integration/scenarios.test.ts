@@ -628,7 +628,10 @@ describe("Importação de pedidos (Base44)", () => {
     expect(o4.status).toBe("closed");
     const pays4 = await owner((db) => db.select().from(payments).where(eq(payments.orderId, o4.id)));
     expect(pays4.map((p) => p.amountCents)).toEqual([75000]);
-    expect((await owner((db) => db.select().from(products).where(eq(products.name, "JK ULTRA")))).length).toBe(1);
+    const ultra = await owner((db) => db.select().from(products).where(eq(products.name, "JK ULTRA")));
+    expect(ultra.length).toBe(1);
+    // Produto só do histórico do Base44: entra inativo, fora da escolha de produto do pedido.
+    expect(ultra[0].status).toBe("inactive");
     expect((await owner((db) => db.select().from(technicalServices).where(eq(technicalServices.name, "Visita técnica importada")))).length).toBe(1);
 
     const again = await importOrders(admin, { dryRun: false, sheets });
