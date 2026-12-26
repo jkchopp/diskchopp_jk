@@ -6,23 +6,28 @@ import { FUNNEL_STAGES, PARTNERSHIP_STAGES } from "@/domain/labels";
 import { Badge, FilterBar, FilterField, inputCls, LinkButton, PageHeader, Pagination, Stat, Table, Tabs, Td } from "@/components/ui";
 import { requirePageCtx } from "@/server/auth/current";
 import { can } from "@/server/context";
-import { crmIndicators, funnel, listCustomers } from "@/server/services/customers";
+import { crmIndicators, funnel, listCustomers, sellerCustomerCounts } from "@/server/services/customers";
+import { listSellers } from "@/server/services/sellers";
 import { loadCrmPrefs } from "./prefs";
 
 export const metadata: Metadata = { title: "Clientes" };
 
-type SP = { tab?: string; q?: string; stage?: string; status?: string; semretorno?: string; page?: string; view?: string };
+type SP = { tab?: string; q?: string; stage?: string; status?: string; semretorno?: string; page?: string; view?: string; vendedor?: string };
 
 export default async function CustomersPage({ searchParams }: { searchParams: Promise<SP> }) {
   const ctx = await requirePageCtx("customers.view");
   const sp = await searchParams;
   const tab = sp.tab === "eventuais" ? "eventuais" : "fixos";
   const kind = tab === "fixos" ? "fixed" : "event";
-  const [list, ind, prefs] = await Promise.all([
-    listCustomers(ctx, { kind, q: sp.q?.slice(0, 80), stage: sp.stage || undefined, status: sp.status || undefined, noReturn: sp.semretorno === "1", page: Number(sp.page) || 1 }),
+  const seller = sp.vendedor === "none" || /^[0-9a-f-]{36}$/i.test(sp.vendedor ?? "") ? sp.vendedor : undefined;
+  const [list, ind, prefs, sellerList, sellerCounts] = await Promise.all([
+    listCustomers(ctx, { kind, q: sp.q?.slice(0, 80), stage: sp.stage || undefined, status: sp.status || undefined, noReturn: sp.semretorno === "1", sellerId: seller, page: Number(sp.page) || 1 }),
     crmIndicators(ctx),
     loadCrmPrefs(ctx),
+    listSellers(ctx),
+    seller ? sellerCustomerCounts(ctx, seller) : Promise.resolve(null),
   ]);
+  const otherTab = tab === "fixos" ? { key: "eventuais", label: "Clientes eventuais", n: sellerCounts?.event ?? 0 } : { key: "fixos", label: "Pontos fixos", n: sellerCounts?.fixed ?? 0 };
   const board = tab === "eventuais" && sp.view === "funil" ? await funnel(ctx) : null;
   const stages = tab === "fixos" ? PARTNERSHIP_STAGES : FUNNEL_STAGES;
   const today = todayISO();
@@ -92,7 +97,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
           <FilterBar action="/clientes">
             <input type="hidden" name="tab" value={tab} />
             <FilterField label="Busca">
-              <input name="q" defaultValue={sp.q} placeholder="Nome, documento, telefone" className={inputCls} />
+              <input name="q" type="search" defaultValue={sp.q} placeholder="Nome, documento, telefone" className={inputCls} />
             </FilterField>
             <FilterField label="Etapa">
               <select name="stage" defaultValue={sp.stage ?? ""} className={inputCls}>
@@ -112,8 +117,30 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
                 <option value="inactive">Inativo</option>
               </select>
             </FilterField>
+            {sellerList.length ? (
+              <FilterField label="Vendedor">
+                <select name="vendedor" defaultValue={seller ?? ""} className={inputCls}>
+                  <option value="">Todos</option>
+                  <option value="none">Sem vendedor</option>
+                  {sellerList.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.active ? s.name : `${s.name} (inativo)`}
+                    </option>
+                  ))}
+                </select>
+              </FilterField>
+            ) : null}
           </FilterBar>
-          <Table head={["Cliente", "Contato", "Etapa", "Responsável", "Próximo contato", "Pedidos em aberto"]} empty={!list.rows.length}>
+          {seller && otherTab.n > 0 ? (
+            <p className="mb-3 text-sm text-stone-600 dark:text-stone-400">
+              Este filtro tem mais {otherTab.n} cliente(s) em{" "}
+              <Link href={`/clientes?tab=${otherTab.key}&vendedor=${seller}`} className="font-medium text-brand-800 underline dark:text-brand-200">
+                {otherTab.label}
+              </Link>
+              .
+            </p>
+          ) : null}
+          <Table head={["Cliente", "Contato", "Etapa", "Responsável", "Vendedor", "Próximo contato", "Pedidos em aberto"]} empty={!list.rows.length}>
             {list.rows.map((c) => (
               <tr key={c.id} className="hover:bg-stone-50 dark:hover:bg-stone-800/50">
                 <Td>
@@ -128,6 +155,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
                 </Td>
                 <Td>{stages.find((s) => s.key === (c.partnershipStage ?? c.funnelStage))?.label ?? "—"}</Td>
                 <Td>{c.ownerName ?? "—"}</Td>
+                <Td>{c.sellerName ?? "—"}</Td>
                 <Td>
                   {formatDateBR(c.nextContactDate)} {c.nextContactDate && c.nextContactDate < today ? <Badge tone="red">vencido</Badge> : null}
                   {c.nextAction ? <div className="text-xs text-stone-500">{c.nextAction}</div> : null}

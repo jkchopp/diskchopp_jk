@@ -31,7 +31,15 @@ export default async function SellersPage({ searchParams }: { searchParams: Prom
                   {s.notes ? <div className="text-xs text-stone-500">{s.notes}</div> : null}
                 </Td>
                 <Td>{s.phone ? phone(s.phone) : "—"}</Td>
-                <Td num>{s.customers}</Td>
+                <Td num>
+                  {s.customers ? (
+                    <Link href={`/clientes?tab=fixos&vendedor=${s.id}`} className="text-brand-800 underline dark:text-brand-200" aria-label={`Ver clientes de ${s.name}`}>
+                      {s.customers}
+                    </Link>
+                  ) : (
+                    0
+                  )}
+                </Td>
                 <Td>{s.active ? <Badge tone="green">Ativo</Badge> : <Badge tone="gray">Inativo</Badge>}</Td>
                 <Td>
                   <div className="flex flex-wrap justify-end gap-2 text-sm">

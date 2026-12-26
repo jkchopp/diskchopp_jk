@@ -83,10 +83,12 @@ export interface CustomerFilters {
   stage?: string;
   status?: string;
   noReturn?: boolean;
+  /** Vendedor que indicou; "none" = clientes sem vendedor. */
+  sellerId?: string;
   page?: number;
 }
 
-export async function listCustomers(ctx: Ctx, f: CustomerFilters): Promise<Page<typeof customers.$inferSelect & { ownerName: string | null; openOrders: number }>> {
+export async function listCustomers(ctx: Ctx, f: CustomerFilters): Promise<Page<typeof customers.$inferSelect & { ownerName: string | null; sellerName: string | null; openOrders: number }>> {
   requireAny(ctx, ["customers.view", "orders.view"]);
   const { page, pageSize, offset } = pageParams(f.page);
   return withUser(ctx.user.id, async (tx) => {
@@ -95,14 +97,16 @@ export async function listCustomers(ctx: Ctx, f: CustomerFilters): Promise<Page<
     if (f.status) conds.push(eq(customers.commercialStatus, f.status));
     if (f.stage) conds.push(or(eq(customers.funnelStage, f.stage), eq(customers.partnershipStage, f.stage))!);
     if (f.noReturn) conds.push(sql`(${customers.nextContactDate} is not null and ${customers.nextContactDate} < ${todayISO()})`);
+    if (f.sellerId === "none") conds.push(isNull(customers.sellerId));
+    else if (f.sellerId && /^[0-9a-f-]{36}$/i.test(f.sellerId)) conds.push(eq(customers.sellerId, f.sellerId));
     if (f.q) {
       const t = ilikeTerm(f.q);
+      const words = foldText(f.q).split(" ").filter(Boolean).slice(0, 6);
       const d = digits(f.q);
       const doc = cleanTaxId(f.q).replace(/[^0-9A-Z]/g, "");
       conds.push(
         or(
-          ilike(customers.name, t),
-          ilike(customers.legalName, t),
+          words.length ? and(...words.map((w) => or(sql`${foldSql(customers.name)} like ${ilikeTerm(w)}`, sql`${foldSql(customers.legalName)} like ${ilikeTerm(w)}`)!)) : undefined,
           ilike(customers.email, t),
           doc.length >= 3 ? ilike(customers.document, `%${doc}%`) : undefined,
           d.length >= 3 ? ilike(customers.phone, `%${d}%`) : undefined,
@@ -115,16 +119,28 @@ export async function listCustomers(ctx: Ctx, f: CustomerFilters): Promise<Page<
       .select({
         c: customers,
         ownerName: users.name,
+        sellerName: sellers.name,
         openOrders: sql<number>`(select count(*)::int from app.orders o where o.customer_id = ${q(customers.id)} and o.status in ('confirmed','dispatched','delivered'))`,
       })
       .from(customers)
       .leftJoin(users, eq(users.id, customers.salesOwnerId))
+      .leftJoin(sellers, eq(sellers.id, customers.sellerId))
       .where(where)
       .orderBy(asc(customers.name))
       .limit(pageSize)
       .offset(offset);
-    return { rows: rows.map((r) => ({ ...r.c, ownerName: r.ownerName, openOrders: r.openOrders })), total, page, pageSize };
+    return { rows: rows.map((r) => ({ ...r.c, ownerName: r.ownerName, sellerName: r.sellerName, openOrders: r.openOrders })), total, page, pageSize };
   });
+}
+
+/** Quantos clientes do vendedor estão em cada aba (para avisar quando estão na outra). */
+export async function sellerCustomerCounts(ctx: Ctx, sellerId: string) {
+  requireAny(ctx, ["customers.view", "orders.view"]);
+  const cond = sellerId === "none" ? isNull(customers.sellerId) : eq(customers.sellerId, sellerId);
+  const rows = await withUser(ctx.user.id, (tx) =>
+    tx.select({ kind: customers.kind, n: count() }).from(customers).where(and(isNull(customers.mergedIntoId), cond)).groupBy(customers.kind),
+  );
+  return { fixed: rows.find((r) => r.kind === "fixed")?.n ?? 0, event: rows.find((r) => r.kind === "event")?.n ?? 0 };
 }
 
 /** Deduplicação assistida por documento ou telefone. */

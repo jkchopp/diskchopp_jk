@@ -24,7 +24,7 @@ import { approveCount, getCount, manualMovement, negativeStockPending, openCount
 import { dashboard, salesReport } from "@/server/services/metrics";
 import { renderOrderPdf } from "@/server/pdf/order-pdf";
 import { commissionReport, deleteSeller, listSellers, saveSeller, setSellerActive } from "@/server/services/sellers";
-import { saveCustomer } from "@/server/services/customers";
+import { listCustomers, saveCustomer, sellerCustomerCounts } from "@/server/services/customers";
 
 let seed: SeedResult;
 // Conexão do dono do schema (ignora RLS), usada só para conferir resultados.
@@ -391,6 +391,12 @@ describe("Vendedores: indicação no cliente, PDF e comissão por litro", () => 
 
     const big = await saveCustomer(admin, { kind: "event", name: "Cliente Indicado Grande", address: addr, sellerId });
     const small = await saveCustomer(admin, { kind: "event", name: "Cliente Indicado Pequeno", address: addr, sellerId });
+    const bySeller = await listCustomers(admin, { kind: "event", sellerId });
+    expect(bySeller.rows.map((c) => c.name).sort()).toEqual(["Cliente Indicado Grande", "Cliente Indicado Pequeno"]);
+    expect(bySeller.rows[0].sellerName).toBe("Vendedor Exemplo");
+    const none = await listCustomers(admin, { kind: "event", sellerId: "none", q: "Cliente Indicado" });
+    expect(none.rows).toHaveLength(0);
+    expect(await sellerCustomerCounts(admin, sellerId)).toEqual({ fixed: 0, event: 2 });
     const [c] = await owner((tx) => tx.select({ sellerId: customers.sellerId }).from(customers).where(eq(customers.id, big)));
     expect(c.sellerId).toBe(sellerId);
 
