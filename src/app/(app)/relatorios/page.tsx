@@ -4,11 +4,13 @@ import { LinkButton, PageHeader, Table, Td } from "@/components/ui";
 import { requirePageCtx } from "@/server/auth/current";
 import { REPORTS, runReport, visibleReports } from "@/server/reports/registry";
 import { formatCell } from "@/server/reports/render";
+import { listSellers } from "@/server/services/sellers";
+import { todayISO } from "@/domain/dates";
 import { periodFrom, qs } from "../../_lib/period";
 
 export const metadata: Metadata = { title: "Relatórios" };
 
-type SP = { r?: string; from?: string; to?: string; group?: string; kind?: string; status?: string; todas?: string };
+type SP = { r?: string; from?: string; to?: string; group?: string; kind?: string; status?: string; todas?: string; mes?: string; vendedor?: string };
 
 export default async function ReportsPage({ searchParams }: { searchParams: Promise<SP> }) {
   const ctx = await requirePageCtx(["reports.view", "finance.view", "stock.view"]);
@@ -19,6 +21,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const params = { ...sp, from: p.from, to: p.to, r: undefined };
   const data = key ? await runReport(ctx, key, params as Record<string, string | undefined>, "view") : null;
   const canExport = list.find((l) => l.key === key)?.canExport;
+  const sellerList = key === "comissoes" ? await listSellers(ctx) : [];
   const usesPeriod = key && ["vendas", "recebimentos", "despesas", "margem"].includes(key);
   return (
     <>
@@ -75,6 +78,26 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
                   <option value="">Todos</option>
                   <option value="fixed">Ponto fixo</option>
                   <option value="event">Eventual</option>
+                </select>
+              </label>
+            </>
+          ) : null}
+          {key === "comissoes" ? (
+            <>
+              <label className="flex flex-col">
+                Mês
+                <input type="month" name="mes" defaultValue={sp.mes && /^\d{4}-\d{2}$/.test(sp.mes) ? sp.mes : todayISO().slice(0, 7)} className="rounded border px-2 py-1 dark:bg-stone-900" />
+              </label>
+              <label className="flex flex-col">
+                Vendedor
+                <select name="vendedor" defaultValue={sp.vendedor ?? ""} className="rounded border px-2 py-1 dark:bg-stone-900">
+                  <option value="">Todos</option>
+                  {sellerList.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                      {s.active ? "" : " (inativo)"}
+                    </option>
+                  ))}
                 </select>
               </label>
             </>

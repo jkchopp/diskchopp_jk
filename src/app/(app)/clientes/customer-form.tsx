@@ -15,7 +15,7 @@ import { saveCustomerAction } from "./actions";
 
 type C = Record<string, unknown> & { address?: Record<string, unknown>; contacts?: { name?: string; role?: string; phone?: string }[]; routeDays?: number[] };
 
-export function CustomerForm({ c, people, cnpjPerms }: { c: C | null; people: { id: string; name: string }[]; cnpjPerms: CnpjPermissions }) {
+export function CustomerForm({ c, people, sellers = [], cnpjPerms }: { c: C | null; people: { id: string; name: string }[]; sellers?: { id: string; name: string }[]; cnpjPerms: CnpjPermissions }) {
   const [kind, setKind] = useState(String(c?.kind ?? "fixed"));
   const a = (c?.address ?? {}) as Record<string, string | number | null>;
   const contact = c?.contacts?.[0] ?? {};
@@ -32,6 +32,14 @@ export function CustomerForm({ c, people, cnpjPerms }: { c: C | null; people: { 
         <TextField label="Telefone" name="phone" inputMode="tel" defaultValue={s("phone")} />
         <TextField label="E-mail" name="email" type="email" defaultValue={s("email")} />
         <SelectField label="Responsável comercial" name="salesOwnerId" defaultValue={s("salesOwnerId")} placeholder="—" options={people.map((p) => ({ value: p.id, label: p.name }))} />
+        <SelectField
+          label="Vendedor (indicação)"
+          name="sellerId"
+          defaultValue={s("sellerId")}
+          placeholder="Nenhum"
+          options={sellers.map((p) => ({ value: p.id, label: p.name }))}
+          hint={sellers.length ? "Opcional: quem trouxe o cliente. Sai no PDF do pedido e entra na comissão." : "Cadastre vendedores em Clientes › Vendedores."}
+        />
       </fieldset>
       <fieldset className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-3 sm:grid-cols-6">
         <legend className="mb-2 text-sm font-semibold">Endereço</legend>

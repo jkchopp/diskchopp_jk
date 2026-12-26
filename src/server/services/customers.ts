@@ -20,6 +20,7 @@ import {
   paymentAllocations,
   productVariants,
   products,
+  sellers,
   users,
 } from "../db/schema";
 import { NotFoundError, ValidationError } from "../errors";
@@ -59,6 +60,7 @@ export const customerSchema = z.object({
   notes: zText(2000).default(""),
   commercialStatus: z.enum(["active", "inactive", "prospect"]).default("active"),
   salesOwnerId: zOptUuid,
+  sellerId: zOptUuid,
   partnershipStage: z.string().nullable().optional(),
   funnelStage: z.string().nullable().optional(),
   leadSource: zText(100).default(""),
@@ -343,8 +345,10 @@ export async function getCustomer360(ctx: Ctx, id: string) {
       : [];
     const prices = can(ctx, "customers.view") ? await listCustomerPricesTx(tx, id) : [];
     const ticketCents = valid.length ? Math.round(valid.reduce((a, o) => a + o.dueTotalCents, 0) / valid.length) : null;
+    const [seller] = c.sellerId ? await tx.select({ id: sellers.id, name: sellers.name, active: sellers.active }).from(sellers).where(eq(sellers.id, c.sellerId)) : [];
     return {
       customer: c,
+      seller: seller ?? null,
       orders: orderRows,
       metrics: {
         lastOrderDate: dates[dates.length - 1] ?? null,

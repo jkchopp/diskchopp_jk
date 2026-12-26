@@ -34,6 +34,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
         actions={
           can(ctx, "customers.edit") ? (
             <>
+              <LinkButton href="/clientes/vendedores">Vendedores</LinkButton>
               <LinkButton href={`/clientes/importar?tipo=${tab}`}>Importar clientes</LinkButton>
               <LinkButton href="/clientes/novo" variant="primary">
                 Novo cliente

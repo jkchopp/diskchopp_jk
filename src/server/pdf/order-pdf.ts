@@ -9,7 +9,7 @@ import { boletoIdentification } from "@/domain/payments";
 import { addressText, customerDisplayName, hasAddress, orderCode, orderPdfFilename, sameAddress, type DocAddress, type PdfVia } from "@/domain/order-document";
 import { canAny, type Ctx } from "../context";
 import { withUser } from "../db/client";
-import { customers, orderEquipment, orderItems, orderServices, orders, products, technicalServices, equipment as equipmentT } from "../db/schema";
+import { customers, orderEquipment, orderItems, orderServices, orders, products, sellers, technicalServices, equipment as equipmentT } from "../db/schema";
 import { ForbiddenError, NotFoundError } from "../errors";
 import { loadSettings } from "../services/common";
 import { orderFinance } from "../services/ledger";
@@ -86,10 +86,12 @@ export async function renderOrderPdf(ctx: Ctx, orderId: string, opts: OrderPdfOp
     const settings = await loadSettings(tx);
     const fin = o.status === "draft" || !showReceived ? null : await orderFinance(tx, orderId);
     await audit(tx, ctx, { action: "order.pdf", entity: "order", entityId: orderId, data: { version: o.version, via: viaChoice } });
-    return { o, cust, registered, paymentTerms: live?.paymentTerms ?? "", items, svcs, eqs, settings, fin };
+    // Vendedor que indicou o cliente (cadastro atual; opcional).
+    const [seller] = live?.sellerId ? await tx.select({ name: sellers.name }).from(sellers).where(eq(sellers.id, live.sellerId)) : [];
+    return { o, cust, registered, paymentTerms: live?.paymentTerms ?? "", sellerName: seller?.name ?? "", items, svcs, eqs, settings, fin };
   });
 
-  const { o, cust, registered, paymentTerms, items, svcs, eqs, settings, fin } = data;
+  const { o, cust, registered, paymentTerms, sellerName, items, svcs, eqs, settings, fin } = data;
   const totals = (o.totals ?? {}) as Partial<OrderTotalsSummary>;
   const isDraft = o.status === "draft";
   const code = orderCode(o.number, o.orderDate, isDraft);
@@ -241,6 +243,10 @@ export async function renderOrderPdf(ctx: Ctx, orderId: string, opts: OrderPdfOp
     const contact = [cust?.phone, cust?.email].filter(Boolean).join("  ·  ") || "—";
     const ry = txt(contact, M + c1 + c2, top + 9, { size: 8, width: c3 });
     y = Math.max(ly, ry) + 5;
+    if (sellerName) {
+      label("Vendedor", M, y, W);
+      y = txt(sellerName, M, y + 8, { font: FB, size: 8.5, width: W }) + 5;
+    }
     if (showRegistered && registered) {
       label("Endereço cadastral", M, y, W);
       y = txt(addressText(registered), M, y + 8, { size: 8, width: W }) + 5;

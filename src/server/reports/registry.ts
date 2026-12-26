@@ -8,6 +8,8 @@ import { listConsignments } from "../services/consignment";
 import { listExpenses, listPayments, receivables, revenueAndCogs } from "../services/finance";
 import { countsReport, equipmentAtCustomersReport, salesReport } from "../services/metrics";
 import { stockBalances } from "../services/stock";
+import { commissionReport } from "../services/sellers";
+import { COMMISSION_RULE_TEXT, monthLabel, monthRange } from "@/domain/commission";
 
 export type ColKind = "text" | "int" | "money" | "date" | "datetime";
 export interface Column {
@@ -62,6 +64,47 @@ export const REPORTS: Record<string, ReportDef> = {
           { key: "potentialCents", label: "Potencial consignado", kind: "money" },
         ],
         rows: rows.map((r) => ({ ...r, key: groupBy === "kind" ? (r.key === "fixed" ? "Ponto fixo" : "Eventual") : r.key })),
+      };
+    },
+  },
+  comissoes: {
+    title: "Comissões de vendedores",
+    view: ["reports.view"],
+    export: "reports.export",
+    async run(ctx, p) {
+      const month = p.mes && monthRange(p.mes) ? p.mes : todayISO().slice(0, 7);
+      const sellerId = p.vendedor && /^[0-9a-f-]{36}$/i.test(p.vendedor) ? p.vendedor : null;
+      const r = await commissionReport(ctx, month, sellerId);
+      const rows: Record<string, string | number | null>[] = [];
+      for (const s of r.sellers) {
+        for (const c of s.customers) {
+          rows.push({
+            seller: s.sellerName,
+            customer: c.customerName,
+            orders: c.orders,
+            liters: c.liters,
+            rateCents: c.rateCents,
+            commissionCents: c.commissionCents,
+            tier: c.litersToTier ? `faltam ${c.litersToTier} L p/ R$ 2,00` : "faixa de 200 L atingida",
+          });
+        }
+        if (r.sellers.length > 1 || s.customers.length > 1) {
+          rows.push({ seller: s.sellerName, customer: "Total do vendedor", orders: null, liters: s.liters, rateCents: null, commissionCents: s.commissionCents, tier: `${s.customers.length} cliente(s)` });
+        }
+      }
+      return {
+        basis: `Pedidos de ${monthLabel(month)} (data do pedido) · confirmados, expedidos, entregues ou encerrados · litros vendidos + consignado consumido, sem bonificação · regra: ${COMMISSION_RULE_TEXT}`,
+        columns: [
+          { key: "seller", label: "Vendedor" },
+          { key: "customer", label: "Cliente" },
+          { key: "orders", label: "Pedidos", kind: "int" },
+          { key: "liters", label: "Litros no mês", kind: "int" },
+          { key: "rateCents", label: "Valor por litro", kind: "money" },
+          { key: "commissionCents", label: "Comissão", kind: "money" },
+          { key: "tier", label: "Faixa" },
+        ],
+        rows,
+        totals: { liters: r.totalLiters, commissionCents: r.totalCents },
       };
     },
   },

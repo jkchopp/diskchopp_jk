@@ -204,6 +204,18 @@ export const idempotencyKeys = app.table("idempotency_keys", {
 
 // ───────────────────────── Clientes e CRM ─────────────────────────
 
+/** Vendedores que indicam clientes (comissão por litro). Não precisam ser usuários. */
+export const sellers = app.table("sellers", {
+  id: id(),
+  name: text("name").notNull(),
+  phone: text("phone").notNull().default(""),
+  notes: text("notes").notNull().default(""),
+  active: boolean("active").notNull().default(true),
+  createdBy: uuid("created_by"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
 export const customers = app.table(
   "customers",
   {
@@ -225,6 +237,8 @@ export const customers = app.table(
     notes: text("notes").notNull().default(""),
     commercialStatus: text("commercial_status").notNull().default("active"),
     salesOwnerId: uuid("sales_owner_id").references(() => users.id),
+    /** Vendedor que trouxe o cliente (opcional; base da comissão). */
+    sellerId: uuid("seller_id").references(() => sellers.id),
     partnershipStage: text("partnership_stage"),
     funnelStage: text("funnel_stage"),
     leadSource: text("lead_source").notNull().default(""),

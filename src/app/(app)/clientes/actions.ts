@@ -42,6 +42,7 @@ function customerFromForm(form: FormData) {
     notes: f.str("notes"),
     commercialStatus: f.str("commercialStatus") || "active",
     salesOwnerId: f.opt("salesOwnerId"),
+    sellerId: f.opt("sellerId"),
     partnershipStage: f.opt("partnershipStage"),
     funnelStage: f.opt("funnelStage"),
     leadSource: f.str("leadSource"),
@@ -107,4 +108,28 @@ export async function mergeCustomersAction(_: Prev, form: FormData) {
 /** Importação por planilha: `dryRun` valida e mostra a prévia; sem ele, grava. */
 export async function importCustomersAction(payload: { defaultKind: string; dryRun: boolean; rows: unknown[] }) {
   return run((ctx) => importCustomers(ctx, payload), payload.dryRun ? {} : { revalidate: R, message: "Importação concluída." });
+}
+
+// ─── Vendedores (indicação de clientes) ───
+
+export async function saveSellerAction(_: Prev, form: FormData) {
+  const f = fd(form);
+  const { saveSeller } = await import("@/server/services/sellers");
+  return run((ctx) => saveSeller(ctx, { id: f.opt("id"), name: f.str("name"), phone: f.str("phone"), notes: f.str("notes") }), {
+    revalidate: ["/clientes", "/relatorios"],
+    message: f.opt("id") ? "Vendedor atualizado." : "Vendedor cadastrado.",
+  });
+}
+
+export async function setSellerActiveAction(_: Prev, form: FormData) {
+  const f = fd(form);
+  const active = f.str("active") === "1";
+  const { setSellerActive } = await import("@/server/services/sellers");
+  return run((ctx) => setSellerActive(ctx, f.str("id"), active), { revalidate: ["/clientes", "/relatorios"], message: active ? "Vendedor reativado." : "Vendedor desativado." });
+}
+
+export async function deleteSellerAction(_: Prev, form: FormData) {
+  const f = fd(form);
+  const { deleteSeller } = await import("@/server/services/sellers");
+  return run((ctx) => deleteSeller(ctx, f.str("id")), { revalidate: ["/clientes", "/relatorios"], message: "Vendedor excluído." });
 }

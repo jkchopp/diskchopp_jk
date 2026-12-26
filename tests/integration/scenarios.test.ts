@@ -23,6 +23,8 @@ import { registerPayment, reversePayment } from "@/server/services/payments";
 import { approveCount, getCount, manualMovement, negativeStockPending, openCount, recordCountLines, stockBalances, submitCount } from "@/server/services/stock";
 import { dashboard, salesReport } from "@/server/services/metrics";
 import { renderOrderPdf } from "@/server/pdf/order-pdf";
+import { commissionReport, deleteSeller, listSellers, saveSeller, setSellerActive } from "@/server/services/sellers";
+import { saveCustomer } from "@/server/services/customers";
 
 let seed: SeedResult;
 // Conexão do dono do schema (ignora RLS), usada só para conferir resultados.
@@ -378,6 +380,60 @@ describe("PDF: acréscimos discriminados, código do boleto e local de entrega",
     expect(pdf.text).toContain("ENDEREÇO CADASTRAL");
     expect(pdf.filename).toMatch(/^Orçamento ORC-/);
     await deleteDraft(admin, o.id);
+  });
+});
+
+describe("Vendedores: indicação no cliente, PDF e comissão por litro", () => {
+  it("cadastra vendedor, vincula cliente, sai no PDF e calcula R$ 1/L ou R$ 2/L a partir de 200 L", async () => {
+    const sellerId = await saveSeller(admin, { name: "Vendedor Exemplo", phone: "(11) 98888-7777" });
+    await expect(saveSeller(admin, { name: "vendedor  exemplo" })).rejects.toBeInstanceOf(ConflictError);
+    await expect(saveSeller(logistics, { name: "Outro" })).rejects.toBeInstanceOf(ForbiddenError);
+
+    const big = await saveCustomer(admin, { kind: "event", name: "Cliente Indicado Grande", address: addr, sellerId });
+    const small = await saveCustomer(admin, { kind: "event", name: "Cliente Indicado Pequeno", address: addr, sellerId });
+    const [c] = await owner((tx) => tx.select({ sellerId: customers.sellerId }).from(customers).where(eq(customers.id, big)));
+    expect(c.sellerId).toBe(sellerId);
+
+    const mk = async (customerId: string, items: { variantId: string; modality: "sale" | "bonus"; quantity: number }[]) => {
+      const o = await saveOrder(admin, { customerId, orderDate: today, deliveryDate: addDays(today, 1), deliveryAddress: addr, items });
+      await confirmOrder(admin, o.id, key());
+      return o.id;
+    };
+    // 7 × 30 L = 210 L vendidos (+ 1 barril bonificado, que não conta) → R$ 2/L = R$ 420
+    const bigOrder = await mk(big, [
+      { variantId: seed.variants.pilsen30, modality: "sale", quantity: 7 },
+      { variantId: seed.variants.pilsen30, modality: "bonus", quantity: 1 },
+    ]);
+    // 2 × 30 L = 60 L → R$ 1/L = R$ 60
+    await mk(small, [{ variantId: seed.variants.pilsen30, modality: "sale", quantity: 2 }]);
+    // Pedido cancelado não conta
+    const cancelled = await mk(small, [{ variantId: seed.variants.pilsen30, modality: "sale", quantity: 5 }]);
+    await cancelOrder(admin, cancelled, { reason: "Cliente desistiu" });
+
+    const r = await commissionReport(admin, today.slice(0, 7), sellerId);
+    expect(r.sellers).toHaveLength(1);
+    const s = r.sellers[0];
+    expect(s.customers.map((x) => [x.customerName, x.liters, x.rateCents, x.commissionCents])).toEqual([
+      ["Cliente Indicado Grande", 210, 200, 42000],
+      ["Cliente Indicado Pequeno", 60, 100, 6000],
+    ]);
+    expect(r.totalCents).toBe(48000);
+    expect(r.totalLiters).toBe(270);
+
+    const pdf = await renderOrderPdf(admin, bigOrder);
+    expect(pdf.text).toContain("VENDEDOR");
+    expect(pdf.text).toContain("Vendedor Exemplo");
+
+    // Com clientes vinculados não exclui; desativado continua na comissão
+    await expect(deleteSeller(admin, sellerId)).rejects.toBeInstanceOf(ValidationError);
+    await setSellerActive(admin, sellerId, false);
+    expect((await listSellers(admin)).find((x) => x.id === sellerId)).toMatchObject({ active: false, customers: 2 });
+    expect((await commissionReport(admin, today.slice(0, 7), sellerId)).totalCents).toBe(48000);
+
+    // Vendedor sem clientes pode ser excluído
+    const temp = await saveSeller(admin, { name: "Vendedor Temporário" });
+    await deleteSeller(admin, temp);
+    expect((await listSellers(admin)).some((x) => x.id === temp)).toBe(false);
   });
 });
 

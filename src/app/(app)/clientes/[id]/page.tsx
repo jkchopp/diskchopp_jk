@@ -107,6 +107,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                 : []),
               ["Endereço cadastral", regAddr.street ? `${regAddr.street}, ${regAddr.number ?? "s/n"}${regAddr.complement ? ` — ${regAddr.complement}` : ""} · ${regAddr.district ?? ""} · ${regAddr.city ?? ""}/${regAddr.state ?? ""}` : ""],
               ["Telefone", c.phone],
+              ["Vendedor (indicação)", d.seller ? `${d.seller.name}${d.seller.active ? "" : " (inativo)"}` : null],
               ["E-mail", c.email],
               ["Endereço de entrega", addr?.street ? `${addr.street}, ${addr.number ?? "s/n"}${addr.complement ? ` — ${addr.complement}` : ""} · ${addr.district ?? ""} · ${addr.city ?? ""}/${addr.state ?? ""}` : <Badge tone="amber">Endereço pendente</Badge>],
               ["Contatos", contacts.map((k) => `${k.name}${k.role ? ` (${k.role})` : ""}${k.phone ? ` ${k.phone}` : ""}`).join("; ")],
