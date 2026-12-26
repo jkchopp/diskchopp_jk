@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { boletoDueDate, PAYMENT_METHOD_LABEL, simulateCredit, simulateDebit, type CreditPolicy, type PaymentMethod } from "@/domain/payments";
+import { BOLETO_FEE_LABEL, boletoDueDate, PAYMENT_METHOD_LABEL, simulateCredit, simulateDebit, syncBoletoFeeAddition, type CreditPolicy, type PaymentMethod } from "@/domain/payments";
 import { computeOrderTotals, DISCOUNT_BASE_LABEL, TotalsError, type DiscountBase, type OrderTotals } from "@/domain/order-totals";
 import { priceFromBasis, PRICE_ORIGIN_LABEL, type CustomerKind, type Modality, type PriceBasis } from "@/domain/pricing";
 import { bpsToPercentLabel, centsToInput, e4ToInput, formatBRL, formatPerLiter, parseCents, parseE4 } from "@/domain/money";
@@ -93,7 +93,7 @@ interface Plan {
   method: PaymentMethod;
   amountCents: number;
   installments?: number;
-  boleto?: { issueDate: string; days: number; idCode?: string; code?: string; dueDateOverride?: string | null; overrideReason?: string | null } | null;
+  boleto?: { issueDate: string; days: number; idCode?: string; code?: string; feeCents?: number; dueDateOverride?: string | null; overrideReason?: string | null } | null;
 }
 export interface OrderState {
   id?: string | null;
@@ -203,6 +203,20 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
   const setSvc = (i: number, patch: Partial<Svc>) => set("services", services.map((s, j) => (j === i ? { ...s, ...patch } : s)));
   const setEq = (i: number, patch: Partial<Eqp>) => set("equipment", eqs.map((s, j) => (j === i ? { ...s, ...patch } : s)));
   const setPlan = (i: number, patch: Partial<Plan>) => set("paymentPlan", plan.map((s, j) => (j === i ? { ...s, ...patch } : s)));
+  /** Taxa do boleto: soma no valor da linha do boleto e vira o acréscimo "Taxa do boleto" do pedido. */
+  const setBoletoFee = (i: number, feeCents: number) =>
+    setO((prev) => {
+      const pl = (prev.paymentPlan ?? []).map((s, j) => {
+        if (j !== i || !s.boleto) return s;
+        const delta = feeCents - (s.boleto.feeCents ?? 0);
+        return { ...s, amountCents: Math.max(0, (s.amountCents || 0) + delta), boleto: { ...s.boleto, feeCents } };
+      });
+      return { ...prev, paymentPlan: pl };
+    });
+
+  // Taxa do boleto: o acréscimo "Taxa do boleto" é derivado das formas de pagamento (o servidor grava igual).
+  const additionsWithFee = syncBoletoFeeAddition(o.additions ?? [], plan, (amountCents) => ({ label: BOLETO_FEE_LABEL, amountCents }));
+  const boletoFeeTotal = plan.reduce((t, p) => t + (p.method === "boleto" ? (p.boleto?.feeCents ?? 0) : 0), 0);
 
   // Cotação automática (prioridade de preços no servidor) sempre que cliente/itens mudam.
   const quoteKey = JSON.stringify([o.customerId, kind, items.map((i) => [i.variantId, i.modality])]);
@@ -245,7 +259,7 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
         }),
       services: services.map((s, i) => ({ key: String(i), serviceId: s.serviceId, charged: s.charged, quantity: s.quantity, unitCents: s.unitCents })),
       deliveryFeeCents: o.deliveryFeeCents ?? 0,
-      additions: o.additions ?? [],
+      additions: additionsWithFee,
       discount: o.discount ?? null,
     });
   } catch (e) {
@@ -504,7 +518,8 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
                 </div>
                 <div className="sm:col-span-2">
                   <Lbl>Acréscimos</Lbl>
-                  {(o.additions ?? []).map((a, i) => (
+                  {(o.additions ?? []).map((a, i) =>
+                    a.label.trim() === BOLETO_FEE_LABEL ? null : (
                     <div key={i} className="mb-2 grid grid-cols-[1fr_8rem_auto] gap-2">
                       <input disabled={itemsLocked} className={inputCls} placeholder="Descrição do acréscimo" aria-label="Descrição do acréscimo" value={a.label} onChange={(e) => set("additions", (o.additions ?? []).map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
                       <MoneyInput disabled={itemsLocked} cents={a.amountCents} onChange={(v) => set("additions", (o.additions ?? []).map((x, j) => (j === i ? { ...x, amountCents: v ?? 0 } : x)))} />
@@ -512,7 +527,16 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
                         ×
                       </button>
                     </div>
-                  ))}
+                    ),
+                  )}
+                  {boletoFeeTotal > 0 ? (
+                    <div className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-stone-50 px-3 py-2 text-sm dark:bg-white/[0.04]">
+                      <span>
+                        {BOLETO_FEE_LABEL} <span className="text-xs text-stone-500">(da aba Pagamento)</span>
+                      </span>
+                      <span className="tabular-nums">{formatBRL(boletoFeeTotal)}</span>
+                    </div>
+                  ) : null}
                   {!itemsLocked ? (
                     <button type="button" className="text-sm text-brand-800 underline dark:text-brand-200" onClick={() => set("additions", [...(o.additions ?? []), { label: "", amountCents: 0 }])}>
                       + acréscimo
@@ -696,7 +720,11 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
                           <Lbl>Vencimento</Lbl>
                           <input type="date" className={inputCls} value={p.boleto.dueDateOverride ?? due ?? ""} onChange={(e) => setPlan(i, { boleto: { ...p.boleto!, dueDateOverride: e.target.value === due ? null : e.target.value } })} />
                         </div>
-                        <div className="min-[400px]:col-span-2 sm:col-span-1">
+                        <div>
+                          <Lbl>Taxa do boleto</Lbl>
+                          <MoneyInput disabled={itemsLocked} ariaLabel={`Taxa do boleto ${i + 1}`} cents={p.boleto.feeCents ?? 0} onChange={(v) => setBoletoFee(i, v ?? 0)} />
+                        </div>
+                        <div>
                           <Lbl>Código do boleto</Lbl>
                           <input
                             className={inputCls}
@@ -708,7 +736,7 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
                             onChange={(e) => setPlan(i, { boleto: { ...p.boleto!, idCode: e.target.value } })}
                           />
                         </div>
-                        <div className="min-[400px]:col-span-2 sm:col-span-3">
+                        <div className="min-[400px]:col-span-2 sm:col-span-2">
                           <Lbl>Linha digitável / código de barras (opcional)</Lbl>
                           <input className={inputCls} inputMode="numeric" value={p.boleto.code ?? ""} onChange={(e) => setPlan(i, { boleto: { ...p.boleto!, code: e.target.value } })} />
                         </div>
@@ -718,7 +746,9 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
                             <input className={inputCls} value={p.boleto.overrideReason ?? ""} onChange={(e) => setPlan(i, { boleto: { ...p.boleto!, overrideReason: e.target.value } })} />
                           </div>
                         ) : null}
-                        <p className="min-[400px]:col-span-2 text-xs text-stone-500 sm:col-span-4">A baixa ocorre somente com o recebimento confirmado.</p>
+                        <p className="min-[400px]:col-span-2 text-xs text-stone-500 sm:col-span-4">
+                          O vencimento é calculado sozinho (emissão + prazo). A taxa do boleto é somada ao valor desta forma e ao total do pedido. A baixa ocorre somente com o recebimento confirmado.
+                        </p>
                       </div>
                     ) : null}
                     {fe[`paymentPlan.${i}`] || fe[`paymentPlan.${i}.boleto`] ? <p className="text-xs text-red-700">{fe[`paymentPlan.${i}`] ?? fe[`paymentPlan.${i}.boleto`]}</p> : null}

@@ -381,6 +381,49 @@ describe("PDF: acréscimos discriminados, código do boleto e local de entrega",
     expect(pdf.filename).toMatch(/^Orçamento ORC-/);
     await deleteDraft(admin, o.id);
   });
+
+  it("taxa do boleto entra no total como acréscimo, com prazo e vencimento automático no PDF", async () => {
+    const issue = today;
+    const o = await saveOrder(admin, {
+      customerId: seed.customers.restaurant,
+      orderDate: today,
+      items: [{ variantId: seed.variants.pilsen30, modality: "sale", quantity: 1 }],
+      additions: [{ label: "Taxa do boleto", amountCents: 999 }, { label: "Gelo extra", amountCents: 1000 }],
+      paymentPlan: [{ method: "boleto", amountCents: 0, boleto: { issueDate: issue, days: 10, idCode: "4455", feeCents: 350 } }],
+    }).catch((e) => {
+      throw new Error(JSON.stringify((e as { fields?: unknown }).fields ?? String(e)));
+    });
+    const [row] = await owner((tx) => tx.select({ plan: orders.paymentPlan, additions: orders.additions, totals: orders.totals }).from(orders).where(eq(orders.id, o.id)));
+    // A taxa digitada à mão com o mesmo nome é substituída pela taxa da forma de pagamento.
+    expect(row.additions).toEqual([
+      { label: "Gelo extra", amountCents: 1000, serviceId: null },
+      { label: "Taxa do boleto", amountCents: 350, serviceId: null },
+    ]);
+    expect((row.totals as { additionsTotalCents: number }).additionsTotalCents).toBe(1350);
+    const b = (row.plan as { boleto: { dueDate: string; feeCents: number } }[])[0].boleto;
+    expect(b).toMatchObject({ dueDate: addDays(issue, 10), feeCents: 350 });
+    const pdf = await renderOrderPdf(admin, o.id);
+    expect(pdf.text).toContain("Código do boleto 4455");
+    expect(pdf.text).toContain("Prazo 10 dias corridos");
+    expect(pdf.text).toContain(`Vencimento ${addDays(issue, 10).split("-").reverse().join("/")}`);
+    expect(pdf.text).toMatch(/Taxa do boleto R\$\s3,50/);
+    expect(pdf.text).toMatch(/Taxa do boleto\n\+ R\$\s3,50/);
+    await deleteDraft(admin, o.id);
+  });
+
+  it("evento: PDF traz a regra dos equipamentos inclusos", async () => {
+    const o = await saveOrder(admin, {
+      customerId: seed.customers.maria,
+      orderDate: today,
+      items: [{ variantId: seed.variants.pilsen30, modality: "sale", quantity: 1 }],
+    }).catch((e) => {
+      throw new Error(JSON.stringify((e as { fields?: unknown }).fields ?? String(e)));
+    });
+    const pdf = await renderOrderPdf(admin, o.id);
+    expect(pdf.text).toContain("EQUIPAMENTOS:");
+    expect(pdf.text).toContain("1 (uma) chopeira, 1 (um) cilindro de CO2, 1 (uma) pingadeira e os barris");
+    await deleteDraft(admin, o.id);
+  });
 });
 
 describe("Vendedores: indicação no cliente, PDF e comissão por litro", () => {

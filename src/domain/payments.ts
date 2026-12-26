@@ -140,6 +140,23 @@ export function boletoDueDate(issueDate: string, days: number): string {
   return addDays(issueDate, days);
 }
 
+/** Rótulo do acréscimo criado automaticamente pela taxa do boleto. */
+export const BOLETO_FEE_LABEL = "Taxa do boleto";
+
+/**
+ * A taxa do boleto é cobrada do cliente: vira um acréscimo "Taxa do boleto" no pedido (soma de todas as
+ * linhas de boleto). Substitui o acréscimo automático anterior, sem mexer nos acréscimos digitados.
+ */
+export function syncBoletoFeeAddition<A extends { label: string; amountCents: number }>(
+  additions: A[],
+  plan: { method: string; boleto?: { feeCents?: number | null } | null }[],
+  make: (feeCents: number) => A,
+): A[] {
+  const fee = plan.reduce((t, p) => t + (p.method === "boleto" ? Math.max(0, Math.round(p.boleto?.feeCents ?? 0)) : 0), 0);
+  const rest = additions.filter((a) => a.label.trim() !== BOLETO_FEE_LABEL);
+  return fee > 0 ? [...rest, make(fee)] : rest;
+}
+
 /** Dados de boleto gravados no plano de pagamento do pedido. */
 export interface BoletoPlanData {
   /** Código de identificação do boleto preenchido pela equipe (texto: preserva zeros à esquerda). */
@@ -147,6 +164,10 @@ export interface BoletoPlanData {
   /** Linha digitável / código de barras (opcional, independente da identificação). */
   code?: string | null;
   dueDate?: string | null;
+  /** Prazo em dias corridos a partir da emissão. */
+  days?: number | null;
+  /** Taxa do boleto cobrada do cliente (centavos). */
+  feeCents?: number | null;
 }
 
 /** Linha digitável (47/48 dígitos) ou código de barras (44): sequência longa só de números. */

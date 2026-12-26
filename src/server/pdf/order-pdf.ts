@@ -391,7 +391,7 @@ export async function renderOrderPdf(ctx: Ctx, orderId: string, opts: OrderPdfOp
   };
 
   // ── 5. Resumo financeiro compacto: pagamento à esquerda, totais à direita.
-  type PlanEntry = { method: string; amountCents: number; installments?: number; credit?: { totalCustomerCents: number; interestCents: number }; boleto?: { dueDate?: string; code?: string; idCode?: string } };
+  type PlanEntry = { method: string; amountCents: number; installments?: number; credit?: { totalCustomerCents: number; interestCents: number }; boleto?: { dueDate?: string; code?: string; idCode?: string; days?: number; feeCents?: number } };
   const plan = (o.paymentPlan ?? []) as PlanEntry[];
   const due = totals.dueTotalCents ?? 0;
   const paid = fin?.paidCents ?? 0;
@@ -403,10 +403,14 @@ export async function renderOrderPdf(ctx: Ctx, orderId: string, opts: OrderPdfOp
     const amount = plan.length > 1 ? ` · ${formatBRL(p.amountCents)}` : "";
     if (p.method === "boleto") {
       const idt = boletoIdentification(p.boleto);
+      // Cada linha "Rótulo|valor": rótulo discreto, valor em negrito.
       const sub: string[] = [];
-      if (idt.idCode) sub.push(`Código do boleto ${idt.idCode}`);
-      if (idt.typeableLine) sub.push(`Linha digitável ${idt.typeableLine}`);
-      return { main: `Boleto${p.boleto?.dueDate ? ` · Vencimento ${formatDateBR(p.boleto.dueDate)}` : ""}${amount}`, sub };
+      if (idt.idCode) sub.push(`Código do boleto|${idt.idCode}`);
+      if (typeof p.boleto?.days === "number") sub.push(`Prazo|${p.boleto.days} ${p.boleto.days === 1 ? "dia" : "dias"} corridos`);
+      if (p.boleto?.dueDate) sub.push(`Vencimento|${formatDateBR(p.boleto.dueDate)}`);
+      if (p.boleto?.feeCents) sub.push(`Taxa do boleto|${formatBRL(p.boleto.feeCents)} (já incluída no total)`);
+      if (idt.typeableLine) sub.push(`Linha digitável|${idt.typeableLine}`);
+      return { main: `Boleto${amount}`, sub };
     }
     if (p.method === "credit") {
       return { main: `Crédito em ${p.installments ?? 1}x${amount}`, sub: p.credit?.interestCents ? [`Total com juros ${formatBRL(p.credit.totalCustomerCents)}`] : [] };
@@ -450,11 +454,12 @@ export async function renderOrderPdf(ctx: Ctx, orderId: string, opts: OrderPdfOp
     for (const b of payBlocks) {
       ly = txt(b.main, M, ly, { font: FB, size: 8.5, width: lw });
       for (const s0 of b.sub) {
-        written.push(s0);
-        const [k, ...rest] = s0.split(" ");
-        const isCode = s0.startsWith("Código do boleto ");
-        doc.font(F).fontSize(8).fillColor(C.muted).text(isCode ? "Código do boleto " : `${k} `, M, ly, { width: lw, continued: true, lineGap: 1 });
-        doc.font(FB).fillColor(C.ink).text(isCode ? s0.slice("Código do boleto ".length) : rest.join(" "), { lineGap: 1 });
+        const cut = s0.indexOf("|");
+        const k = cut >= 0 ? s0.slice(0, cut) : s0.split(" ")[0];
+        const v = cut >= 0 ? s0.slice(cut + 1) : s0.slice(k.length + 1);
+        written.push(`${k} ${v}`);
+        doc.font(F).fontSize(8).fillColor(C.muted).text(`${k} `, M, ly, { width: lw, continued: true, lineGap: 1 });
+        doc.font(FB).fillColor(C.ink).text(v, { lineGap: 1 });
         ly = doc.y;
       }
       ly += 3;
@@ -505,17 +510,27 @@ export async function renderOrderPdf(ctx: Ctx, orderId: string, opts: OrderPdfOp
   const liabilityLabel = "TERMO DE RESPONSABILIDADE: ";
   const liabilityText =
     "O cliente assume a responsabilidade pela guarda, conservação e correta utilização dos equipamentos fornecidos pela JK CHOPP durante todo o período em que estiverem sob sua posse, comprometendo-se a arcar integralmente com os custos de reparo ou reposição em caso de quebra, queima, perda, extravio ou quaisquer danos decorrentes de mau uso, negligência ou utilização inadequada, ressalvados os defeitos próprios dos equipamentos e o desgaste natural.";
-  /** Termo de responsabilidade pelos equipamentos: parágrafo próprio, com o título em negrito. */
+  /** Equipamentos inclusos: o padrão do evento não é cobrado; o que passar disso é cobrado. */
+  const showEquipmentRule = o.customerKind === "event" || eqs.length > 0;
+  const equipLabel = "EQUIPAMENTOS: ";
+  const equipText =
+    "Os equipamentos essenciais não são cobrados. Por padrão, acompanham o pedido 1 (uma) chopeira, 1 (um) cilindro de CO2, 1 (uma) pingadeira e os barris. Chopeiras ou cilindros adicionais serão cobrados. A quantidade de equipamentos varia conforme o evento e o que foi combinado com o cliente.";
+  const paragraphs: [string, string][] = [[liabilityLabel, liabilityText], ...(showEquipmentRule ? ([[equipLabel, equipText]] as [string, string][]) : [])];
+  /** Termo de responsabilidade e regra de equipamentos: parágrafos próprios, com o título em negrito. */
   const drawLiability = (y0: number) => {
-    written.push(liabilityLabel + liabilityText);
-    doc.font(FB).fontSize(7.2).fillColor("#2A2A2A");
-    doc.text(liabilityLabel, M, y0, { width: W, align: "justify", lineGap: 1, continued: true });
-    doc.font(F).text(liabilityText, { width: W, align: "justify", lineGap: 1 });
-    return doc.y;
+    let yy = y0;
+    paragraphs.forEach(([lab, text], i) => {
+      written.push(lab + text);
+      doc.font(FB).fontSize(7.2).fillColor("#2A2A2A");
+      doc.text(lab, M, yy + (i ? 3 : 0), { width: W, align: "justify", lineGap: 1, continued: true });
+      doc.font(F).text(text, { width: W, align: "justify", lineGap: 1 });
+      yy = doc.y;
+    });
+    return yy;
   };
   const pixLine = settings.pixKey ? `CHAVE PIX: ${settings.pixKey}${settings.legalName ? `  ·  ${settings.legalName.toUpperCase()}` : ""}` : "";
   const SIGN_SPACE = 30; // espaço livre para assinar à mão
-  const closingHeight = () => 10 + 5 + hOf(termText, W, 7.2) + 3 + hOf(liabilityLabel + liabilityText, W, 7.2, FB) + (pixLine ? 4 + hOf(pixLine, W, 7.5, FB) : 0) + SIGN_SPACE + 30 + 16;
+  const closingHeight = () => 10 + 5 + hOf(termText, W, 7.2) + 3 + paragraphs.reduce((a, [lab, text]) => a + 3 + hOf(lab + text, W, 7.2, FB), 0) + (pixLine ? 4 + hOf(pixLine, W, 7.5, FB) : 0) + SIGN_SPACE + 30 + 16;
   const drawClosing = () => {
     const h = closingHeight();
     if (y + h > BOTTOM) {

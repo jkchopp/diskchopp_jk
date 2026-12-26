@@ -3,7 +3,7 @@ import { z } from "zod";
 import { addDays, todayISO, zonedToInstant } from "@/domain/dates";
 import type { OrderStatus } from "@/domain/labels";
 import { computeOrderTotals, itemsBelowMargin, TotalsError, type OrderTotals } from "@/domain/order-totals";
-import { boletoDueDate, simulateCredit } from "@/domain/payments";
+import { boletoDueDate, simulateCredit, syncBoletoFeeAddition, BOLETO_FEE_LABEL } from "@/domain/payments";
 import type { CustomerKind, Modality, PriceBasis } from "@/domain/pricing";
 import { audit } from "../audit";
 import { can, requireAny, requirePerm, type Ctx } from "../context";
@@ -97,6 +97,8 @@ const paymentPlanSchema = z.object({
       idCode: zText(40).optional().default(""),
       /** Linha digitável / código de barras (opcional). */
       code: zText(120).optional().default(""),
+      /** Taxa do boleto cobrada do cliente; entra no pedido como acréscimo "Taxa do boleto". */
+      feeCents: zCents.optional().default(0),
       dueDateOverride: zOptDate,
       overrideReason: zText(300).optional().nullable(),
     })
@@ -486,6 +488,7 @@ async function writeEquipmentLinks(tx: Tx, orderId: string, d: ParsedOrder, rese
 
 export async function saveOrder(ctx: Ctx, input: unknown): Promise<{ id: string; number: number }> {
   const d = parseInput(orderInputSchema, input);
+  d.additions = syncBoletoFeeAddition(d.additions, d.paymentPlan, (amountCents) => ({ label: BOLETO_FEE_LABEL, amountCents, serviceId: null }));
   if (d.id) requirePerm(ctx, "orders.edit");
   else requirePerm(ctx, "orders.create");
   return withUser(ctx.user.id, async (tx) => {
@@ -1034,6 +1037,7 @@ export async function recalculateOrder(ctx: Ctx, orderId: string, reason: string
     const settings = await loadSettings(tx);
     const existing = await tx.select().from(orderItems).where(eq(orderItems.orderId, orderId));
     const d = parseInput(orderInputSchema, detail);
+    d.additions = syncBoletoFeeAddition(d.additions, d.paymentPlan, (amountCents) => ({ label: BOLETO_FEE_LABEL, amountCents, serviceId: null }));
     const { built, totals, plan } = await buildOrder(tx, ctx, d, o.customerKind as CustomerKind, existing, settings, false);
     for (const b of built) {
       const prev = existing.find((e) => e.id === b.id)!;
