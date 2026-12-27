@@ -42,6 +42,11 @@
 
 html {
   color-scheme: light;
+  /* Nunca rolar para o lado: sobra de poucos px (sombras, arredondamentos) é cortada.
+     "clip" (e não "hidden") mantém os cabeçalhos fixos (sticky) funcionando. */
+  overflow-x: clip;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 html.dark {
   color-scheme: dark;
@@ -135,64 +140,93 @@ textarea {
   }
 }
 
-/* Tabelas no celular: cada linha vira um cartão com "Coluna: valor". */
-@media (max-width: 639px) {
-  .rtable {
-    overflow-x: visible;
-  }
-  .rtable table,
-  .rtable tbody,
-  .rtable tfoot,
-  .rtable tr,
-  .rtable td {
-    display: block;
-    width: 100%;
-  }
-  .rtable thead {
-    display: none;
-  }
-  .rtable tr {
-    padding: 0.75rem 1rem;
-  }
-  .rtable td {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 1rem;
-    padding: 0.2rem 0;
-    text-align: right;
-    overflow-wrap: anywhere;
-    white-space: normal;
-  }
-  .rtable td > * {
-    min-width: 0;
-  }
-  .rtable td[data-label]::before {
-    content: attr(data-label);
-    flex-shrink: 0;
-    max-width: 45%;
-    text-align: left;
-    font-size: 0.75rem;
-    font-weight: 500;
-    color: var(--color-stone-500);
-  }
-  /* 1ª coluna: título do cartão. */
-  .rtable tbody td:first-child {
-    display: block;
-    text-align: left;
-    font-weight: 600;
-    padding-bottom: 0.35rem;
-  }
-  .rtable tbody td:first-child::before {
-    display: none;
-  }
-  .rtable td:empty {
-    display: none;
-  }
-  .rtable td[colspan] {
-    display: block;
-    text-align: center;
-  }
+/* Tabelas: viram cartões ("Coluna: valor") quando o espaço da tabela não comporta as colunas.
+   Usa o tamanho do próprio bloco (container query), então vale para celular, tablet em pé/deitado
+   e computador com janela estreita. A classe rt-* vem do número de colunas (ui.tsx). */
+.rtable { container-type: inline-size; }
+@container (max-width: 559.98px) {
+.rt-s table, .rt-s tbody, .rt-s tfoot, .rt-s tr, .rt-s td { display: block; width: 100%; }
+.rt-s thead { display: none; }
+.rt-s tr { padding: 0.75rem 1rem; }
+.rt-s td {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem;
+  padding: 0.2rem 0; text-align: right; overflow-wrap: anywhere; white-space: normal;
+}
+.rt-s td > * { min-width: 0; }
+.rt-s td[data-label]::before {
+  content: attr(data-label); flex-shrink: 0; max-width: 45%; text-align: left;
+  font-size: 0.75rem; font-weight: 500; color: var(--color-stone-500);
+}
+.rt-s tbody td:first-child { display: block; text-align: left; font-weight: 600; padding-bottom: 0.35rem; }
+.rt-s tbody td:first-child::before { display: none; }
+.rt-s td:empty { display: none; }
+.rt-s td[colspan] { display: block; text-align: center; }
+}
+@container (max-width: 699.98px) {
+.rt-m table, .rt-m tbody, .rt-m tfoot, .rt-m tr, .rt-m td { display: block; width: 100%; }
+.rt-m thead { display: none; }
+.rt-m tr { padding: 0.75rem 1rem; }
+.rt-m td {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem;
+  padding: 0.2rem 0; text-align: right; overflow-wrap: anywhere; white-space: normal;
+}
+.rt-m td > * { min-width: 0; }
+.rt-m td[data-label]::before {
+  content: attr(data-label); flex-shrink: 0; max-width: 45%; text-align: left;
+  font-size: 0.75rem; font-weight: 500; color: var(--color-stone-500);
+}
+.rt-m tbody td:first-child { display: block; text-align: left; font-weight: 600; padding-bottom: 0.35rem; }
+.rt-m tbody td:first-child::before { display: none; }
+.rt-m td:empty { display: none; }
+.rt-m td[colspan] { display: block; text-align: center; }
+}
+@container (min-width: 620px) and (max-width: 699.98px) {
+.rt-m tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2.5rem; }
+.rt-m tbody td:first-child, .rt-m td[colspan] { grid-column: 1 / -1; }
+}
+@container (max-width: 979.98px) {
+.rt-l table, .rt-l tbody, .rt-l tfoot, .rt-l tr, .rt-l td { display: block; width: 100%; }
+.rt-l thead { display: none; }
+.rt-l tr { padding: 0.75rem 1rem; }
+.rt-l td {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem;
+  padding: 0.2rem 0; text-align: right; overflow-wrap: anywhere; white-space: normal;
+}
+.rt-l td > * { min-width: 0; }
+.rt-l td[data-label]::before {
+  content: attr(data-label); flex-shrink: 0; max-width: 45%; text-align: left;
+  font-size: 0.75rem; font-weight: 500; color: var(--color-stone-500);
+}
+.rt-l tbody td:first-child { display: block; text-align: left; font-weight: 600; padding-bottom: 0.35rem; }
+.rt-l tbody td:first-child::before { display: none; }
+.rt-l td:empty { display: none; }
+.rt-l td[colspan] { display: block; text-align: center; }
+}
+@container (min-width: 620px) and (max-width: 979.98px) {
+.rt-l tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2.5rem; }
+.rt-l tbody td:first-child, .rt-l td[colspan] { grid-column: 1 / -1; }
+}
+@container (max-width: 1179.98px) {
+.rt-xl table, .rt-xl tbody, .rt-xl tfoot, .rt-xl tr, .rt-xl td { display: block; width: 100%; }
+.rt-xl thead { display: none; }
+.rt-xl tr { padding: 0.75rem 1rem; }
+.rt-xl td {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem;
+  padding: 0.2rem 0; text-align: right; overflow-wrap: anywhere; white-space: normal;
+}
+.rt-xl td > * { min-width: 0; }
+.rt-xl td[data-label]::before {
+  content: attr(data-label); flex-shrink: 0; max-width: 45%; text-align: left;
+  font-size: 0.75rem; font-weight: 500; color: var(--color-stone-500);
+}
+.rt-xl tbody td:first-child { display: block; text-align: left; font-weight: 600; padding-bottom: 0.35rem; }
+.rt-xl tbody td:first-child::before { display: none; }
+.rt-xl td:empty { display: none; }
+.rt-xl td[colspan] { display: block; text-align: center; }
+}
+@container (min-width: 620px) and (max-width: 1179.98px) {
+.rt-xl tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2.5rem; }
+.rt-xl tbody td:first-child, .rt-xl td[colspan] { grid-column: 1 / -1; }
 }
 
 @media print {

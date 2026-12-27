@@ -28,7 +28,7 @@ export default async function RevenuePage({ searchParams }: { searchParams: Prom
           <input type="date" name="to" defaultValue={p.to} className={inputCls} />
         </FilterField>
       </FilterBar>
-      <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Stat label="Receita" value={formatBRL(d.revenueCents)} />
         <Stat label="Custo da venda" value={formatBRL(d.cogsCents)} />
         <Stat label="Lucro bruto" value={formatBRL(d.grossCents)} />

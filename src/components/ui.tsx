@@ -109,10 +109,15 @@ function labelRows(children: ReactNode, labels: string[]): ReactNode {
  * cada célula mostra o nome da coluna. `stack={false}` mantém a grade com rolagem
  * interna (só a tabela rola, nunca a página).
  */
+/** Largura mínima (por nº de colunas) abaixo da qual a tabela vira cartões — ver globals.css. */
+function stackClass(cols: number) {
+  return cols <= 4 ? "rt-s" : cols <= 6 ? "rt-m" : cols <= 8 ? "rt-l" : "rt-xl";
+}
+
 export function Table({ head, children, empty, foot, stack = true }: { head: ReactNode[]; children: ReactNode; empty?: boolean; foot?: ReactNode; stack?: boolean }) {
   const labels = head.map(headText);
   return (
-    <div className={cx("surface max-w-full overflow-x-auto overscroll-x-contain", stack && "rtable")}>
+    <div data-cols={head.length} className={cx("surface max-w-full overflow-x-auto overscroll-x-contain", stack && "rtable", stack && stackClass(head.length))}>
       <table className="min-w-full text-sm">
         <thead className="text-left text-xs font-medium text-stone-500 dark:text-stone-400">
           <tr className="border-b border-stone-200/80 dark:border-white/[0.06]">
@@ -157,11 +162,11 @@ export function Stat({ label, value, hint, href }: { label: string; value: React
         <span className="size-1.5 rounded-full bg-brand-600 shadow-[0_0_10px_2px_rgb(232_80_2/0.6)]" aria-hidden />
         {label}
       </div>
-      <div className="mt-3 text-[26px] leading-none font-bold tracking-tight tabular">{value}</div>
+      <div className="mt-3 text-[19px] leading-none font-bold tracking-tight whitespace-nowrap tabular @[11rem]:text-[22px] @[14rem]:text-[26px]">{value}</div>
       {hint ? <div className="mt-2 text-xs text-stone-500 dark:text-stone-400">{hint}</div> : null}
     </>
   );
-  const cls = "surface block p-5";
+  const cls = "surface @container block min-w-0 p-4 sm:p-5";
   return href ? (
     <Link href={href} className={cx(cls, "transition-colors hover:border-brand-400/60 focus-visible:border-brand-500 dark:hover:border-brand-500/40")}>
       {body}

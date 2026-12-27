@@ -49,7 +49,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
         }
       />
       <Tabs base="/clientes" current={tab} tabs={[{ key: "fixos", label: "Pontos fixos" }, { key: "eventuais", label: "Clientes eventuais" }]} />
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Stat label="Sem retorno (contato vencido)" value={ind.noReturn} href={`/clientes?tab=${tab}&semretorno=1`} />
         <Stat label="Follow-ups hoje" value={ind.followupsToday} href="/agenda?view=day" />
         <Stat label="Orçamentos abertos" value={ind.openQuotes} href="/clientes?tab=eventuais&view=funil" />

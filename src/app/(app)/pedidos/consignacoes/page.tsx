@@ -22,7 +22,7 @@ export default async function ConsignmentsPage({ searchParams }: { searchParams:
         subtitle="Pendências por cliente. Potencial (barris ainda no cliente) é diferente do valor devido (consumo já apurado)."
         actions={<Link className="text-sm text-brand-800 underline dark:text-brand-200" href={sp.todas === "1" ? "/pedidos/consignacoes" : "/pedidos/consignacoes?todas=1"}>{sp.todas === "1" ? "Somente pendentes" : "Ver todas"}</Link>}
       />
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Stat label="Barris pendentes" value={rows.reduce((a, r) => a + r.pending, 0)} />
         <Stat label="Potencial" value={<Money cents={potential} />} hint="Não é valor devido" />
         <Stat label="Devido em aberto" value={<Money cents={due} />} hint="Consumo apurado não recebido" />

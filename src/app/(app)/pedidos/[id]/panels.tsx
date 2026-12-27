@@ -22,9 +22,9 @@ export function PaymentForm({
   const [method, setMethod] = useState("pix");
   const def = accounts.find((a) => a.isDefaultFor.includes(method))?.id ?? accounts[0]?.id ?? "";
   return (
-    <ActionForm action={registerPaymentAction} resetOnSuccess>
+    <ActionForm action={registerPaymentAction} resetOnSuccess className="@container">
       <input type="hidden" name="orderId" value={orderId} />
-      <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-1 gap-2 @[22rem]:grid-cols-2 @[36rem]:grid-cols-4">
         <TextField label="Valor (R$)" name="amount" inputMode="decimal" defaultValue={openCents > 0 ? centsToInput(openCents) : ""} required />
         <SelectField label="Forma" name="method" value={method} onChange={(e) => setMethod(e.target.value)} options={Object.entries(PAYMENT_METHOD_LABEL).map(([value, label]) => ({ value, label }))} />
         <SelectField key={method} label="Conta" name="accountId" defaultValue={def} options={accounts.map((a) => ({ value: a.id, label: a.name }))} />
@@ -47,10 +47,10 @@ export function ConsignmentEventForm({ lineId, pending, canPay }: { lineId: stri
   const [kind, setKind] = useState("consume");
   const [correction, setCorrection] = useState(false);
   return (
-    <ActionForm action={consignmentEventAction} resetOnSuccess className="rounded-md border border-dashed border-stone-300 p-3 dark:border-stone-700">
+    <ActionForm action={consignmentEventAction} resetOnSuccess className="@container rounded-md border border-dashed border-stone-300 p-3 dark:border-stone-700">
       <input type="hidden" name="lineId" value={lineId} />
       <input type="hidden" name="correction" value={correction ? "1" : "0"} />
-      <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-1 gap-2 @[22rem]:grid-cols-2 @[36rem]:grid-cols-4">
         <div className="flex flex-col gap-1">
           <label className="text-sm font-medium" htmlFor={`k-${lineId}`}>
             Movimento

@@ -636,8 +636,8 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
                 const deb = p.method === "debit" ? simulateDebit(p.amountCents || 0, options.creditPolicy) : null;
                 const due = p.method === "boleto" && p.boleto?.issueDate ? (() => { try { return boletoDueDate(p.boleto!.issueDate, p.boleto!.days); } catch { return null; } })() : null;
                 return (
-                  <div key={i} className="space-y-2 rounded-2xl border border-stone-200 bg-white p-3 dark:border-white/[0.06] dark:bg-stone-900">
-                    <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2 sm:grid-cols-4">
+                  <div key={i} className="@container space-y-2 rounded-2xl border border-stone-200 bg-white p-3 dark:border-white/[0.06] dark:bg-stone-900">
+                    <div className="grid grid-cols-1 gap-2 @[22rem]:grid-cols-2 @[36rem]:grid-cols-4">
                       <div>
                         <Lbl>Forma</Lbl>
                         <select
@@ -709,7 +709,7 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
                       </p>
                     ) : null}
                     {p.method === "boleto" && p.boleto ? (
-                      <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2 sm:grid-cols-4">
+                      <div className="grid grid-cols-1 gap-2 @[22rem]:grid-cols-2 @[36rem]:grid-cols-4">
                         <div>
                           <Lbl>Emissão</Lbl>
                           <input type="date" className={inputCls} value={p.boleto.issueDate} onChange={(e) => setPlan(i, { boleto: { ...p.boleto!, issueDate: e.target.value } })} />

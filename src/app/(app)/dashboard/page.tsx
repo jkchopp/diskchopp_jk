@@ -55,7 +55,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       </FilterBar>
 
       <SectionTitle>Vendas</SectionTitle>
-      <div className="mb-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="mb-4 grid grid-cols-2 gap-4 xl:grid-cols-4">
         <Stat label="Pedidos válidos" value={d.sales.count} hint={d.basis.sales} href={`/pedidos${qs({ from: p.from, to: p.to, status: "valid" })}`} />
         <Stat label="Valor vendido" value={formatBRL(d.sales.valueCents)} hint="Total devido dos pedidos (sem potencial consignado)" href={`/relatorios/vendas${period}`} />
         <Stat label="Ticket médio" value={formatBRL(d.sales.ticketCents)} hint="Valor vendido ÷ pedidos válidos" href={`/relatorios/vendas${period}&groupBy=customer`} />
@@ -90,7 +90,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       ) : null}
 
       <SectionTitle>Operação</SectionTitle>
-      <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="mb-6 grid grid-cols-2 gap-4 xl:grid-cols-4">
         <Stat label="Entregas hoje" value={d.ops.deliveriesToday} hint={`Recolhas: ${d.ops.pickupsToday} · concluídas: ${d.ops.doneToday}`} href="/agenda?view=day" />
         <Stat label="Consignação pendente" value={`${d.consignment.barrels} barril(is)`} hint={`${d.consignment.lines} linha(s) · potencial ${formatBRL(d.consignment.potentialCents)} (não é valor devido)`} href="/pedidos/consignacoes" />
         <Stat label="Estoque negativo" value={d.negativeStock.length} hint="Itens a regularizar por entrada ou ajuste" href="/estoque?negativo=1" />

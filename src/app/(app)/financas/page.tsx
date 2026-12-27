@@ -27,7 +27,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   return (
     <>
       <PageHeader title="Finanças" subtitle="Saldos por conta e fluxo de caixa realizado. Transferências movem saldo sem afetar receita ou despesa." />
-      <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Stat label="Saldo total (contas ativas)" value={formatBRL(total)} />
         {accounts
           .filter((a) => a.active)
