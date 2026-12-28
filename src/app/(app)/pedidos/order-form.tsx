@@ -6,7 +6,7 @@ import { BOLETO_FEE_LABEL, boletoDueDate, PAYMENT_METHOD_LABEL, simulateCredit, 
 import { SearchSelect } from "@/components/search-select";
 import { computeOrderTotals, DISCOUNT_BASE_LABEL, TotalsError, type DiscountBase, type OrderTotals } from "@/domain/order-totals";
 import { priceFromBasis, PRICE_ORIGIN_LABEL, type CustomerKind, type Modality, type PriceBasis } from "@/domain/pricing";
-import { bpsToPercentLabel, centsToInput, e4ToInput, formatBRL, formatPerLiter, parseCents, parseE4 } from "@/domain/money";
+import { bpsToPercentLabel, centsToInput, e4ToInput, formatBRL, formatPerLiter, parseCents, parseE4, perLiterE4FromBarrel } from "@/domain/money";
 import { addDays, todayISO } from "@/domain/dates";
 import { MODALITY_LABEL } from "@/domain/labels";
 import { Alert, Badge, btnCls, cx, inputCls, Money } from "@/components/ui";
@@ -151,7 +151,7 @@ function Lbl({ children, htmlFor }: { children: React.ReactNode; htmlFor?: strin
 }
 
 /** Campo monetário que aceita "1.234,56" e só confirma ao sair do campo. */
-function MoneyInput({ cents, onChange, id, disabled, scale = 2, ariaLabel }: { cents: number | null | undefined; onChange: (v: number | null) => void; id?: string; disabled?: boolean; scale?: 2 | 4; ariaLabel?: string }) {
+function MoneyInput({ cents, onChange, id, disabled, scale = 2, ariaLabel, live = false }: { cents: number | null | undefined; onChange: (v: number | null) => void; id?: string; disabled?: boolean; scale?: 2 | 4; ariaLabel?: string; live?: boolean }) {
   const fmt = (v: number | null | undefined) => (v === null || v === undefined ? "" : scale === 2 ? centsToInput(v) : e4ToInput(v));
   const [text, setText] = useState(fmt(cents));
   const [focused, setFocused] = useState(false);
@@ -167,7 +167,14 @@ function MoneyInput({ cents, onChange, id, disabled, scale = 2, ariaLabel }: { c
         setText(fmt(cents));
         setFocused(true);
       }}
-      onChange={(e) => setText(e.target.value)}
+      onChange={(e) => {
+        setText(e.target.value);
+        // Calcula na hora: os outros campos (litro/barril/total) acompanham enquanto digita.
+        if (live && e.target.value.trim() !== "") {
+          const v = scale === 2 ? parseCents(e.target.value) : parseE4(e.target.value);
+          if (v !== null && v >= 0) onChange(v);
+        }
+      }}
       onBlur={() => {
         setFocused(false);
         const v = scale === 2 ? parseCents(text) : parseE4(text);
@@ -394,7 +401,40 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
                       </div>
                       <div>
                         <Lbl>Barris</Lbl>
-                        <input disabled={itemsLocked} type="number" min={1} step={1} className={cx(inputCls, "text-right")} value={it.quantity} onChange={(e) => setItem(i, { quantity: Math.max(1, Math.trunc(Number(e.target.value) || 1)) })} />
+                        <div className="flex items-stretch gap-1.5">
+                          <button
+                            type="button"
+                            aria-label={`Menos um barril — item ${i + 1}`}
+                            disabled={itemsLocked || it.quantity <= 1}
+                            className={btnCls("secondary", "w-11 shrink-0 px-0 text-lg")}
+                            onClick={() => setItem(i, { quantity: Math.max(1, it.quantity - 1) })}
+                          >
+                            −
+                          </button>
+                          <input
+                            aria-label={`Barris — item ${i + 1}`}
+                            disabled={itemsLocked}
+                            inputMode="numeric"
+                            className={cx(inputCls, "min-w-0 text-center tabular")}
+                            value={it.quantity || ""}
+                            onChange={(e) => {
+                              const n = Math.trunc(Number(e.target.value.replace(/\D/g, "")));
+                              setItem(i, { quantity: Number.isFinite(n) ? Math.min(n, 999) : 0 });
+                            }}
+                            onBlur={() => {
+                              if (!it.quantity || it.quantity < 1) setItem(i, { quantity: 1 });
+                            }}
+                          />
+                          <button
+                            type="button"
+                            aria-label={`Mais um barril — item ${i + 1}`}
+                            disabled={itemsLocked || it.quantity >= 999}
+                            className={btnCls("secondary", "w-11 shrink-0 px-0 text-lg")}
+                            onClick={() => setItem(i, { quantity: Math.min(999, (it.quantity || 0) + 1) })}
+                          >
+                            +
+                          </button>
+                        </div>
                       </div>
                       <div className="flex items-end">
                         {!itemsLocked ? (
@@ -405,10 +445,11 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
                       </div>
                     </div>
                     {v && it.modality !== "bonus" ? (
-                      <div className="mt-2 grid grid-cols-1 min-[400px]:grid-cols-2 gap-2 sm:grid-cols-6">
+                      <div className="mt-2 grid grid-cols-1 min-[400px]:grid-cols-3 gap-2">
                         <div>
                           <Lbl>R$ por litro</Lbl>
                           <MoneyInput
+                            live
                             scale={4}
                             ariaLabel="Preço por litro"
                             disabled={itemsLocked || !options.canManualPrice}
@@ -419,25 +460,45 @@ export function OrderForm({ initial, options, initialCustomer, locked }: { initi
                         <div>
                           <Lbl>R$ por barril ({v.liters} L)</Lbl>
                           <MoneyInput
+                            live
                             ariaLabel="Preço por barril"
                             disabled={itemsLocked || !options.canManualPrice}
                             cents={pr?.barrelCents ?? null}
                             onChange={(val) => setItem(i, { manual: val === null ? null : { basis: "barrel", value: val } })}
                           />
                         </div>
-                        <div className="min-[400px]:col-span-2 flex flex-wrap items-end gap-2 text-xs">
-                          <Badge tone={pr?.origin === "missing" ? "red" : pr?.origin === "manual" ? "yellow" : "blue"}>Origem: {PRICE_ORIGIN_LABEL[(pr?.origin ?? "missing") as keyof typeof PRICE_ORIGIN_LABEL]}</Badge>
-                          {it.manual && !itemsLocked ? (
-                            <button type="button" className="text-brand-800 underline dark:text-brand-200" onClick={() => setItem(i, { manual: null, manualReason: null })}>
-                              Voltar ao preço automático
-                            </button>
-                          ) : null}
+                        <div>
+                          <Lbl>
+                            {it.modality === "consignment" ? "Potencial" : "Total"} ({it.quantity || 1} {(it.quantity || 1) === 1 ? "barril" : "barris"})
+                          </Lbl>
+                          <MoneyInput
+                            live
+                            ariaLabel="Total do item"
+                            disabled={itemsLocked || !options.canManualPrice}
+                            cents={(pr?.barrelCents ?? 0) * Math.max(1, it.quantity || 1)}
+                            onChange={(val) => {
+                              if (val === null) return setItem(i, { manual: null });
+                              const qtd = Math.max(1, it.quantity || 1);
+                              // Total ÷ barris: exato vira preço por barril; senão guarda por litro (4 casas) para não perder centavos.
+                              setItem(i, { manual: val % qtd === 0 ? { basis: "barrel", value: val / qtd } : { basis: "liter", value: perLiterE4FromBarrel(val, v.liters * qtd) } });
+                            }}
+                          />
                         </div>
-                        <div className="min-[400px]:col-span-2 text-right text-sm">
-                          <div className="text-xs text-stone-500">{it.modality === "consignment" ? "Potencial (cobra só o consumido)" : "Total do item"}</div>
-                          <div className="font-semibold">{formatBRL(t?.lineCents ?? 0)}</div>
-                          <div className="text-xs text-stone-500">
-                            {formatPerLiter(pr?.perLiterE4)} × {v.liters} L × {it.quantity}
+                        <div className="min-[400px]:col-span-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge tone={pr?.origin === "missing" ? "red" : pr?.origin === "manual" ? "yellow" : "blue"}>Origem: {PRICE_ORIGIN_LABEL[(pr?.origin ?? "missing") as keyof typeof PRICE_ORIGIN_LABEL]}</Badge>
+                            {it.manual && !itemsLocked ? (
+                              <button type="button" className="text-brand-800 underline dark:text-brand-200" onClick={() => setItem(i, { manual: null, manualReason: null })}>
+                                Voltar ao preço automático
+                              </button>
+                            ) : null}
+                          </div>
+                          <div className="text-right">
+                            <span className="text-stone-500">
+                              {formatPerLiter(pr?.perLiterE4)} × {v.liters} L × {it.quantity || 1} ={" "}
+                            </span>
+                            <span className="text-sm font-semibold">{formatBRL(t?.lineCents ?? 0)}</span>
+                            {it.modality === "consignment" ? <span className="text-stone-500"> (cobra só o consumido)</span> : null}
                           </div>
                         </div>
                       </div>
