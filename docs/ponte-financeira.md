@@ -62,7 +62,7 @@ Regras de dono:
 ## 3. Eventos
 
 Lote: `{ "eventos": [Evento, ...] }` (máx. 100 por lote). Ordem dentro do lote:
-produtos → clientes → títulos → pagamentos (cada evento já encontra o que referencia).
+produtos → clientes → títulos → pagamentos → boletos (cada evento já encontra o que referencia).
 
 Campos comuns de todo evento:
 ```json
@@ -189,6 +189,26 @@ ponte) e devolve um `titulo.upsert` com os novos `valor_pago` / `valor_aberto` /
 { "ref": "diskchopp:tit:<uuid>", "versao": 8, "motivo": "…", "cancelado_em": "…" }
 ```
 
+### `boleto.upsert`  (quem emite o boleto envia ao dono do título)
+Boleto gerado num sistema (ex.: o JK GESTÃO, que controla os boletos) para um título de outro
+(ex.: um pedido do DISK CHOPP). Vai **só para o dono do título**. Reenviado a cada mudança de situação.
+```json
+{
+  "ref": "jkgestao:bol:<id>",            // estável: um boleto = uma ref
+  "titulo_ref": "diskchopp:tit:<uuid>",  // título do destinatário
+  "parcela": 0,                          // índice em "parcelas" do titulo.upsert (0 = primeira), opcional
+  "numero_documento": "…", "nosso_numero": "000123", "banco": "341",
+  "linha_digitavel": "34191.79001 …", "codigo_barras": "3419…",
+  "emissao": "2026-12-28", "vencimento": "2027-01-27",
+  "valor": 45000,
+  "situacao": "emitido|pago|baixado|cancelado",
+  "atualizado_em": "2026-12-28T12:00:00Z"   // o mais novo vale; mais antigo → ignorado
+}
+```
+Como aplicar: guardar pela `ref` e mostrar no título/pedido. **Não altera valores nem registra pagamento**
+(a baixa continua vindo por `pagamento.registrado`). Título que não é do destinatário → `ignorado`.
+Não gera evento de volta.
+
 ## 4. Garantias (como cada sistema implementa)
 
 1. **Caixa de saída (outbox)**: ao salvar pedido/pagamento, grave o evento numa tabela
@@ -219,6 +239,8 @@ ponte) e devolve um `titulo.upsert` com os novos `valor_pago` / `valor_aberto` /
 - Pagamento recebido de outro sistema vira recebimento no pedido (usuário "Ponte financeira") e o
   título atualizado é reenviado logo em seguida.
 - Títulos e produtos de outros sistemas não são importados no DISK CHOPP (resposta `ignorado`).
+- Boletos emitidos no JK GESTÃO para os seus pedidos (`boleto.upsert`) aparecem no pedido, no quadro
+  "Boletos emitidos", com linha digitável e situação.
 - Cliente vindo de outro sistema é só ligado (CNPJ/CPF do mesmo tipo ou manualmente), nunca criado.
 - Rotina diária às 03:17 (horário de Brasília) reenvia falhas e confere.
 
@@ -231,6 +253,7 @@ ponte) e devolve um `titulo.upsert` com os novos `valor_pago` / `valor_aberto` /
 - Cancelamento de pedido cancela o título nos outros.
 - Cliente casado por documento; sem documento vai para a lista de vínculo manual.
 - Sistema fora do ar: eventos ficam na fila e são entregues quando volta.
+- Boleto emitido para título de outro sistema chega ao dono, atualiza a situação e não volta.
 
 ## 8. Como ligar dois sistemas (passo a passo)
 

@@ -1054,3 +1054,24 @@ export const ponteConfig = app.table("ponte_config", {
   contaBaixasId: uuid("conta_baixas_id").references(() => financialAccounts.id),
   atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Boletos emitidos em outro sistema (JK GESTÃO) para pedidos do DISK CHOPP. Só leitura aqui. */
+export const ponteBoleto = app.table("ponte_boleto", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  origem: text("origem").notNull(),
+  ref: text("ref").notNull().unique(),
+  orderId: uuid("order_id").notNull().references(() => orders.id),
+  parcela: integer("parcela"),
+  numeroDocumento: text("numero_documento"),
+  nossoNumero: text("nosso_numero"),
+  banco: text("banco"),
+  linhaDigitavel: text("linha_digitavel"),
+  codigoBarras: text("codigo_barras"),
+  emissao: date("emissao"),
+  vencimento: date("vencimento"),
+  valorCents: bigint("valor_cents", { mode: "number" }).notNull().default(0),
+  situacao: text("situacao").notNull(),
+  atualizadoOrigem: timestamp("atualizado_origem", { withTimezone: true }),
+  criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+});

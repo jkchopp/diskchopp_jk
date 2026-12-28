@@ -157,7 +157,23 @@ export const canceladoDados = z.object({
   cancelado_em: z.string().nullish(),
 });
 
-export const TIPOS = ["cliente.upsert", "produto.upsert", "titulo.upsert", "pagamento.registrado", "pagamento.estornado", "titulo.cancelado"] as const;
+export const boletoDados = z.object({
+  ref: z.string().min(3).max(200),
+  titulo_ref: z.string().min(3).max(200),
+  parcela: z.number().int().min(0).max(999).nullish(),
+  numero_documento: z.string().max(60).nullish(),
+  nosso_numero: z.string().max(60).nullish(),
+  banco: z.string().max(10).nullish(),
+  linha_digitavel: z.string().max(120).nullish(),
+  codigo_barras: z.string().max(120).nullish(),
+  emissao: dia.nullish(),
+  vencimento: dia.nullish(),
+  valor: z.number().int().min(0),
+  situacao: z.enum(["emitido", "pago", "baixado", "cancelado"]),
+  atualizado_em: z.string().nullish(),
+});
+
+export const TIPOS = ["cliente.upsert", "produto.upsert", "titulo.upsert", "pagamento.registrado", "pagamento.estornado", "titulo.cancelado", "boleto.upsert"] as const;
 export type TipoEvento = (typeof TIPOS)[number];
 
 export const eventoBase = z.object({

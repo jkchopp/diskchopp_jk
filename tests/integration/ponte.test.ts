@@ -308,3 +308,51 @@ describe("Cadastros em tempo real (DISK CHOPP é o principal)", () => {
   });
 });
 
+
+describe("Boletos do JK GESTÃO", () => {
+  it("boleto gerado no JK GESTÃO aparece no pedido, atualiza a situação e não volta como evento", async () => {
+    const { rows } = await receivables(admin, { status: "open" });
+    const orderId = rows.find((r) => r.orderId)!.orderId!;
+    recebidos = [];
+    const bol = {
+      ref: "jkgestao:bol:b1",
+      titulo_ref: `diskchopp:tit:${orderId}`,
+      parcela: 0,
+      nosso_numero: "000123",
+      banco: "341",
+      linha_digitavel: "34191.79001 01043.510047 91020.150008 1 10010000045000",
+      emissao: "2026-12-28",
+      vencimento: "2027-01-27",
+      valor: 45000,
+      situacao: "emitido",
+      atualizado_em: "2026-12-28T12:00:00Z",
+    };
+    const [r] = await receberLote("jkgestao", { eventos: [ev("jkgestao:evt:bol:1", "boleto.upsert", bol)] });
+    expect(r.resultado, r.mensagem).toBe("ok");
+    const { orderPonteBoletos } = await import("@/server/ponte/boletos");
+    let lista = await orderPonteBoletos(admin, orderId);
+    expect(lista).toHaveLength(1);
+    expect(lista[0]).toMatchObject({ situacao: "emitido", valorCents: 45000, vencimento: "2027-01-27", nossoNumero: "000123" });
+
+    // Pago lá: situação muda aqui, sem criar outro boleto.
+    const [r2] = await receberLote("jkgestao", { eventos: [ev("jkgestao:evt:bol:2", "boleto.upsert", { ...bol, situacao: "pago", atualizado_em: "2026-12-29T12:00:00Z" })] });
+    expect(r2.resultado).toBe("ok");
+    // Evento antigo chegando atrasado é ignorado.
+    const [r3] = await receberLote("jkgestao", { eventos: [ev("jkgestao:evt:bol:0", "boleto.upsert", { ...bol, situacao: "emitido", atualizado_em: "2026-12-27T12:00:00Z" })] });
+    expect(r3.resultado).toBe("ignorado");
+    lista = await orderPonteBoletos(admin, orderId);
+    expect(lista).toHaveLength(1);
+    expect(lista[0].situacao).toBe("pago");
+
+    // Não altera o pedido nem gera eco para o JK GESTÃO.
+    await enviarPara("jkgestao");
+    expect(todos().filter((e) => e.tipo === "boleto.upsert")).toHaveLength(0);
+  });
+
+  it("boleto de título que não é do DISK CHOPP é ignorado", async () => {
+    const [r] = await receberLote("jkgestao", {
+      eventos: [ev("jkgestao:evt:bol:9", "boleto.upsert", { ref: "jkgestao:bol:b9", titulo_ref: "jkgestao:tit:abc", valor: 100, situacao: "emitido" })],
+    });
+    expect(r.resultado).toBe("ignorado");
+  });
+});

@@ -11,12 +11,14 @@ import { customerDisplayName, orderCode, orderPdfFilename } from "@/domain/order
 import { PRICE_ORIGIN_LABEL } from "@/domain/pricing";
 import { ConfirmAction } from "@/components/forms";
 import { PdfOptions } from "./pdf-options";
-import { Alert, Badge, Card, DL, LinkButton, Money, PageHeader, StatusBadge, Table, Td } from "@/components/ui";
+import { Alert, Badge, Card, DL, LinkButton, Money, PageHeader, StatusBadge, Table, Td, type Tone } from "@/components/ui";
 import { requirePageCtx } from "@/server/auth/current";
 import { can, type Ctx } from "@/server/context";
 import { auditTrail } from "@/server/services/metrics";
 import { getOrder } from "@/server/services/orders";
 import { orderPayments } from "@/server/services/payments";
+import { orderPonteBoletos } from "@/server/ponte/boletos";
+import { NOME_PARCEIRO, isParceiro } from "@/server/ponte/protocol";
 import { listAccounts } from "@/server/services/settings";
 import type { OrderTotalsSummary } from "@/server/services/orders";
 import { closeOrderAction, confirmOrderAction, deleteDraftAction, deleteOrderAction, deliverOrderAction, dispatchOrderAction, recalcOrderAction, reversePaymentAction } from "../actions";
@@ -24,19 +26,23 @@ import { CancelOrder, ConsignmentEventForm, DeliverForm, PaymentForm } from "./p
 
 export const metadata: Metadata = { title: "Pedido" };
 
+const BOLETO_LABEL: Record<string, string> = { emitido: "em aberto", pago: "pago", baixado: "baixado", cancelado: "cancelado" };
+const BOLETO_TONE: Record<string, Tone> = { emitido: "blue", pago: "green", baixado: "gray", cancelado: "red" };
+
 function addressText(a: Record<string, unknown> | null | undefined) {
   if (!a) return "";
   return [[a.street, a.number].filter(Boolean).join(", "), a.complement, a.district, [a.city, a.state].filter(Boolean).join("/")].filter(Boolean).join(" — ");
 }
 
 async function loadExtras(ctx: Ctx, id: string, full: boolean) {
-  if (!full) return { pays: null, accounts: [], history: null };
-  const [pays, accounts, history] = await Promise.all([
+  if (!full) return { pays: null, accounts: [], history: null, boletos: [] };
+  const [pays, accounts, history, boletos] = await Promise.all([
     orderPayments(ctx, id),
     can(ctx, "finance.payment_register") ? listAccounts(ctx) : Promise.resolve([]),
     can(ctx, "audit.view") ? auditTrail(ctx, { entityId: id }) : Promise.resolve(null),
+    orderPonteBoletos(ctx, id).catch(() => []),
   ]);
-  return { pays, accounts, history };
+  return { pays, accounts, history, boletos };
 }
 
 export default async function OrderDetail({ params }: { params: Promise<{ id: string }> }) {
@@ -46,7 +52,7 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
   const d = await getOrder(ctx, id).catch(() => null);
   if (!d) notFound();
   const full = can(ctx, "orders.view");
-  const { pays, accounts, history } = await loadExtras(ctx, id, full);
+  const { pays, accounts, history, boletos } = await loadExtras(ctx, id, full);
   const o = d.order;
   const t = o.totals as OrderTotalsSummary | null;
   const status = o.status;
@@ -380,6 +386,36 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
                   />
                 </div>
               ) : null}
+            </Card>
+          ) : null}
+
+          {boletos.length ? (
+            <Card title="Boletos emitidos">
+              <ul className="space-y-3 text-sm">
+                {boletos.map((b) => (
+                  <li key={b.id} className="border-b border-stone-100 pb-2 last:border-0 dark:border-stone-800">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        {b.vencimento ? `Vence ${formatDateBR(b.vencimento)}` : "Sem vencimento"}
+                        {b.parcela != null && boletos.length > 1 ? ` · parcela ${b.parcela + 1}` : ""}{" "}
+                        <Badge tone={BOLETO_TONE[b.situacao] ?? "gray"}>{BOLETO_LABEL[b.situacao] ?? b.situacao}</Badge>
+                      </span>
+                      <Money cents={b.valorCents} />
+                    </div>
+                    {b.linhaDigitavel ? (
+                      <p className="mt-1 break-all font-mono text-xs select-all" aria-label="Linha digitável">
+                        {b.linhaDigitavel}
+                      </p>
+                    ) : null}
+                    <div className="text-xs text-stone-500">
+                      Gerado no {isParceiro(b.origem) ? NOME_PARCEIRO[b.origem] : b.origem}
+                      {b.nossoNumero ? ` · nosso número ${b.nossoNumero}` : ""}
+                      {b.numeroDocumento ? ` · documento ${b.numeroDocumento}` : ""}
+                      {` · atualizado ${formatDateTimeBR(b.atualizadoEm)}`}
+                    </div>
+                  </li>
+                ))}
+              </ul>
             </Card>
           ) : null}
 

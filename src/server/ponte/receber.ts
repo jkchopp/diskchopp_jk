@@ -2,12 +2,13 @@ import "server-only";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { todayISO } from "@/domain/dates";
 import { withSystem, withUser } from "../db/client";
-import { customers, payments, ponteConfig, ponteEntrada, ponteErro, ponteVinculo } from "../db/schema";
+import { customers, orders, payments, ponteBoleto, ponteConfig, ponteEntrada, ponteErro, ponteVinculo } from "../db/schema";
 import { AppError, ConflictError } from "../errors";
 import { defaultAccountFor, registerPayment, reversePayment } from "../services/payments";
 import {
   NOME_PARCEIRO,
   TIPOS,
+  boletoDados,
   tipoClienteLocal,
   clienteDados,
   estornoDados,
@@ -110,6 +111,43 @@ async function aplicarEstorno(origem: Parceiro, dados: unknown) {
   await reversePayment(ctx, { paymentId: v.idLocal, reason: (e.motivo || `Estornado no ${NOME_PARCEIRO[origem]}`).slice(0, 300), idempotencyKey: `ponte:est:${e.ref}`.slice(0, 200) });
 }
 
+/** Boleto gerado em outro sistema para um pedido do DISK CHOPP: guarda e mostra no pedido (não altera valores). */
+async function aplicarBoleto(origem: Parceiro, dados: unknown) {
+  const b = boletoDados.parse(dados);
+  const orderId = idLocalDe(b.titulo_ref, "tit");
+  if (!orderId) throw new Ignorado("Boleto de título de outro sistema.");
+  const ctx = await roboCtx();
+  const [o] = await withUser(ctx.user.id, (tx) => tx.select({ id: orders.id }).from(orders).where(eq(orders.id, orderId)));
+  if (!o) throw new Ignorado("Pedido não encontrado no DISK CHOPP.");
+  const quando = b.atualizado_em && !Number.isNaN(Date.parse(b.atualizado_em)) ? new Date(b.atualizado_em) : null;
+  const valores = {
+    origem,
+    orderId,
+    parcela: b.parcela ?? null,
+    numeroDocumento: b.numero_documento ?? null,
+    nossoNumero: b.nosso_numero ?? null,
+    banco: b.banco ?? null,
+    linhaDigitavel: b.linha_digitavel ?? null,
+    codigoBarras: b.codigo_barras ?? null,
+    emissao: b.emissao ?? null,
+    vencimento: b.vencimento ?? null,
+    valorCents: b.valor,
+    situacao: b.situacao,
+    atualizadoOrigem: quando,
+    atualizadoEm: new Date(),
+  };
+  await withSystem(async (tx) => {
+    const [atual] = await tx.select({ id: ponteBoleto.id, quando: ponteBoleto.atualizadoOrigem }).from(ponteBoleto).where(eq(ponteBoleto.ref, b.ref));
+    if (!atual) {
+      await tx.insert(ponteBoleto).values({ ref: b.ref, ...valores });
+      return;
+    }
+    // Chegou fora de ordem: mantém o mais novo.
+    if (atual.quando && quando && quando < atual.quando) throw new Ignorado("Versão antiga do boleto.");
+    await tx.update(ponteBoleto).set(valores).where(eq(ponteBoleto.id, atual.id));
+  });
+}
+
 async function aplicar(origem: Parceiro, tipo: TipoEvento, dados: unknown) {
   switch (tipo) {
     case "cliente.upsert":
@@ -118,6 +156,8 @@ async function aplicar(origem: Parceiro, tipo: TipoEvento, dados: unknown) {
       return aplicarPagamento(origem, dados);
     case "pagamento.estornado":
       return aplicarEstorno(origem, dados);
+    case "boleto.upsert":
+      return aplicarBoleto(origem, dados);
     case "produto.upsert":
       throw new Ignorado("O DISK CHOPP é o sistema principal de produtos e preços.");
     case "titulo.upsert":
