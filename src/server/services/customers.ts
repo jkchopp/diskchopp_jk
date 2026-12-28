@@ -492,6 +492,7 @@ async function listCustomerPricesTx(tx: Parameters<Parameters<typeof withUser>[1
       variantId: customerPrices.variantId,
       kind: customerPrices.kind,
       liters: customerPrices.liters,
+      batchId: customerPrices.batchId,
       priceE4: customerPrices.priceE4,
       validFrom: customerPrices.validFrom,
       validTo: customerPrices.validTo,
@@ -531,14 +532,15 @@ export async function setCustomerPrices(ctx: Ctx, input: unknown) {
     const vars = await tx.select().from(productVariants).where(and(eq(productVariants.productId, d.productId), inArray(productVariants.liters, d.liters)));
     if (vars.length !== d.liters.length) throw new ValidationError("Litragem não cadastrada para o produto.");
     const batchId = crypto.randomUUID();
-    for (const v of vars) {
-      const [prev] = await tx
-        .select()
-        .from(customerPrices)
-        .where(and(eq(customerPrices.customerId, d.customerId), eq(customerPrices.productId, d.productId), eq(customerPrices.liters, v.liters), eq(customerPrices.kind, d.kind), isNull(customerPrices.validTo)))
-        .for("update");
-      if (prev) await tx.update(customerPrices).set({ validTo: new Date(), endedBy: ctx.user.id }).where(eq(customerPrices.id, prev.id));
-      await tx.insert(customerPrices).values({
+    const liters = vars.map((v) => v.liters);
+    // Uma gravação para todas as litragens (antes era uma por litragem: lento no celular).
+    const prev = await tx
+      .update(customerPrices)
+      .set({ validTo: new Date(), endedBy: ctx.user.id })
+      .where(and(eq(customerPrices.customerId, d.customerId), eq(customerPrices.productId, d.productId), inArray(customerPrices.liters, liters), eq(customerPrices.kind, d.kind), isNull(customerPrices.validTo)))
+      .returning({ liters: customerPrices.liters, priceE4: customerPrices.priceE4 });
+    await tx.insert(customerPrices).values(
+      vars.map((v) => ({
         customerId: d.customerId,
         productId: d.productId,
         variantId: d.kind === "variant" ? v.id : null,
@@ -548,45 +550,49 @@ export async function setCustomerPrices(ctx: Ctx, input: unknown) {
         batchId,
         createdBy: ctx.user.id,
         reason: d.reason,
-      });
-      await audit(tx, ctx, {
-        action: "price.customer_change",
-        entity: "customer_prices",
-        entityId: d.customerId,
-        reason: d.reason,
-        data: { productId: d.productId, liters: v.liters, kind: d.kind, before: prev?.priceE4 ?? null, after: d.priceE4 },
-      });
-    }
+      })),
+    );
+    await audit(tx, ctx, {
+      action: "price.customer_change",
+      entity: "customer_prices",
+      entityId: d.customerId,
+      reason: d.reason,
+      data: { productId: d.productId, liters, kind: d.kind, before: prev.map((x) => ({ liters: x.liters, priceE4: x.priceE4 })), after: d.priceE4 },
+    });
   });
 }
 
-export async function endCustomerPrice(ctx: Ctx, priceId: string, reason: string) {
+/** Ids de um ou vários preços (a tela agrupa as litragens salvas juntas numa linha só). */
+function priceIds(ids: string | string[]): string[] {
+  const list = (Array.isArray(ids) ? ids : String(ids ?? "").split(",")).map((x) => x.trim()).filter(Boolean);
+  if (!list.length || list.length > 50 || list.some((x) => !/^[0-9a-f-]{36}$/i.test(x))) throw new ValidationError("Preço inválido.");
+  return list;
+}
+
+export async function endCustomerPrice(ctx: Ctx, ids: string | string[], reason: string) {
   requirePerm(ctx, "customers.prices");
   if (!reason?.trim()) throw new ValidationError("Informe o motivo", { reason: "Obrigatório" });
+  const list = priceIds(ids);
   await withUser(ctx.user.id, async (tx) => {
-    const [p] = await tx.select().from(customerPrices).where(and(eq(customerPrices.id, priceId), isNull(customerPrices.validTo)));
-    if (!p) throw new NotFoundError();
-    await tx.update(customerPrices).set({ validTo: new Date(), endedBy: ctx.user.id }).where(eq(customerPrices.id, priceId));
-    await audit(tx, ctx, { action: "price.customer_end", entity: "customer_prices", entityId: p.customerId, reason, data: { priceId, liters: p.liters, priceE4: p.priceE4 } });
+    const ps = await tx.select().from(customerPrices).where(and(inArray(customerPrices.id, list), isNull(customerPrices.validTo)));
+    if (!ps.length) throw new NotFoundError();
+    await tx.update(customerPrices).set({ validTo: new Date(), endedBy: ctx.user.id }).where(inArray(customerPrices.id, ps.map((p) => p.id)));
+    await audit(tx, ctx, { action: "price.customer_end", entity: "customer_prices", entityId: ps[0].customerId, reason, data: { priceIds: ps.map((p) => p.id), liters: ps.map((p) => p.liters), priceE4: ps[0].priceE4 } });
   });
 }
 
-/**
- * Exclui um preço negociado (ex.: cadastrado por engano). Diferente de "Encerrar", a regra some da lista e
- * do histórico do cliente; a exclusão fica registrada na auditoria. Pedidos já salvos não mudam: eles
- * guardam o preço usado em cada item.
- */
-export async function deleteCustomerPrice(ctx: Ctx, priceId: string) {
+export async function deleteCustomerPrice(ctx: Ctx, ids: string | string[]) {
   requirePerm(ctx, "customers.prices");
+  const list = priceIds(ids);
   await withUser(ctx.user.id, async (tx) => {
-    const [p] = await tx.select().from(customerPrices).where(eq(customerPrices.id, priceId));
-    if (!p) throw new NotFoundError();
-    await tx.delete(customerPrices).where(eq(customerPrices.id, priceId));
+    const ps = await tx.select().from(customerPrices).where(inArray(customerPrices.id, list));
+    if (!ps.length) throw new NotFoundError();
+    await tx.delete(customerPrices).where(inArray(customerPrices.id, ps.map((p) => p.id)));
     await audit(tx, ctx, {
       action: "price.customer_delete",
       entity: "customer_prices",
-      entityId: p.customerId,
-      data: { priceId, productId: p.productId, liters: p.liters, kind: p.kind, priceE4: p.priceE4, validFrom: p.validFrom, validTo: p.validTo },
+      entityId: ps[0].customerId,
+      data: { prices: ps.map((p) => ({ priceId: p.id, productId: p.productId, liters: p.liters, kind: p.kind, priceE4: p.priceE4, validFrom: p.validFrom, validTo: p.validTo })) },
     });
   });
 }

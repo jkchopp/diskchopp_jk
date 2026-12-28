@@ -49,8 +49,20 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   const stage = c.kind === "fixed" ? PARTNERSHIP_STAGES.find((s) => s.key === c.partnershipStage)?.label : FUNNEL_STAGES.find((s) => s.key === c.funnelStage)?.label;
   const addr = c.address as { street?: string; number?: string; complement?: string; district?: string; city?: string; state?: string; zip?: string; lat?: number | null } | null;
   const contacts = (c.contacts as { name: string; role?: string; phone?: string }[] | null) ?? [];
-  const activePrices = d.prices.filter((p) => !p.validTo);
-  const priceHistory = d.prices.filter((p) => p.validTo);
+  // Litragens salvas juntas (mesmo produto, tipo, preço e gravação) aparecem numa linha só.
+  const agrupar = (lista: typeof d.prices) => {
+    const m = new Map<string, (typeof d.prices)[number][]>();
+    for (const p of lista) {
+      const k = [p.productId, p.kind, p.priceE4, p.batchId ?? p.id, p.validTo ? new Date(p.validTo).getTime() : ""].join("|");
+      m.set(k, [...(m.get(k) ?? []), p]);
+    }
+    return [...m.values()].map((g) => {
+      const ord = [...g].sort((a, b) => a.liters - b.liters);
+      return { ...ord[0], ids: ord.map((x) => x.id), litros: ord.map((x) => x.liters) };
+    });
+  };
+  const activePrices = agrupar(d.prices.filter((p) => !p.validTo));
+  const priceHistory = agrupar(d.prices.filter((p) => p.validTo));
   return (
     <>
       <PageHeader
@@ -213,16 +225,25 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             <p className="mb-3 text-sm text-stone-600 dark:text-stone-400">
               Prioridade: preço manual do pedido &gt; exceção da litragem &gt; preço do cliente por litro &gt; preço padrão da litragem. Alterações encerram a regra vigente e ficam no histórico.
             </p>
-            <Table head={["Produto", "Litragem", "Tipo", "Preço/L", "Barril", "Desde", "Motivo", ""]} empty={!activePrices.length}>
+            <Table head={["Produto", "Litragens", "Tipo", "Preço/L", "Barril", "Desde", "Motivo", ""]} empty={!activePrices.length}>
               {activePrices.map((p) => (
-                <tr key={p.id}>
+                <tr key={p.ids.join(",")}>
                   <Td className="min-w-40">
                     {p.brand} · {p.productName}
                   </Td>
-                  <Td className="whitespace-nowrap">{p.liters} L</Td>
+                  <Td className="min-w-24">{p.litros.join(", ")} L</Td>
                   <Td className="whitespace-nowrap">{p.kind === "variant" ? <Badge tone="amber">Exceção</Badge> : "Por litro"}</Td>
                   <Td num>{formatPerLiter(p.priceE4)}</Td>
-                  <Td num>{formatBRL(Math.round((p.priceE4 * p.liters) / 100))}</Td>
+                  <Td num className="min-w-36">
+                    <span className="inline-flex flex-col items-end gap-0.5">
+                      {p.litros.map((l) => (
+                        <span key={l} className="whitespace-nowrap">
+                          {p.litros.length > 1 ? <span className="text-xs text-stone-500">{l} L · </span> : null}
+                          {formatBRL(Math.round((p.priceE4 * l) / 100))}
+                        </span>
+                      ))}
+                    </span>
+                  </Td>
                   <Td className="whitespace-nowrap">{formatDateTimeBR(p.validFrom)}</Td>
                   <Td className="min-w-40">
                     {p.reason} {p.createdByName ? <span className="text-xs text-stone-500">({p.createdByName})</span> : null}
@@ -236,16 +257,16 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                           variant="secondary"
                           title="Encerrar preço negociado"
                           requireReason
-                          hidden={{ priceId: p.id }}
-                          description={`${p.brand} · ${p.productName} ${p.liters} L a ${formatPerLiter(p.priceE4)}. A regra deixa de valer e fica no histórico. Os próximos pedidos usam a próxima regra da prioridade.`}
+                          hidden={{ priceId: p.ids.join(",") }}
+                          description={`${p.brand} · ${p.productName} ${p.litros.join(", ")} L a ${formatPerLiter(p.priceE4)}. A regra deixa de valer e fica no histórico. Os próximos pedidos usam a próxima regra da prioridade.`}
                         />
                         <ConfirmAction
                           action={deletePriceAction}
                           label="Excluir"
                           title="Excluir preço negociado"
                           confirmLabel="Excluir"
-                          hidden={{ priceId: p.id }}
-                          description={`${p.brand} · ${p.productName} ${p.liters} L a ${formatPerLiter(p.priceE4)}. A regra é apagada da lista e do histórico do cliente. Pedidos já salvos não mudam.`}
+                          hidden={{ priceId: p.ids.join(",") }}
+                          description={`${p.brand} · ${p.productName} ${p.litros.join(", ")} L a ${formatPerLiter(p.priceE4)}. A regra é apagada da lista e do histórico do cliente. Pedidos já salvos não mudam.`}
                         />
                       </div>
                     ) : null}
@@ -264,9 +285,9 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                 <summary className="cursor-pointer text-sm font-medium">Histórico ({priceHistory.length})</summary>
                 <Table head={["Produto", "Litragem", "Tipo", "Preço/L", "Vigência", "Motivo"]}>
                   {priceHistory.map((p) => (
-                    <tr key={p.id}>
+                    <tr key={p.ids.join(",")}>
                       <Td>{p.productName}</Td>
-                      <Td>{p.liters} L</Td>
+                      <Td>{p.litros.join(", ")} L</Td>
                       <Td>{p.kind === "variant" ? "Exceção" : "Por litro"}</Td>
                       <Td num>{formatPerLiter(p.priceE4)}</Td>
                       <Td>
