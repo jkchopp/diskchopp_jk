@@ -7,7 +7,8 @@ import { Alert, Badge, btnCls, Card, Table, Td } from "@/components/ui";
 import { SearchSelect } from "@/components/search-select";
 import { formatDateBR } from "@/domain/dates";
 import { formatBRL } from "@/domain/money";
-import { normName } from "@/domain/order-import";
+import { isCombined, normName } from "@/domain/order-import";
+import { parseCsv } from "@/domain/customer-import";
 import { readXlsxSheets, type XlsxSheet } from "@/domain/xlsx";
 import type { OrderImportCustomer, OrderImportResult } from "@/server/services/order-import";
 import { importOrdersAction } from "../actions";
@@ -70,12 +71,24 @@ export function ImportOrders() {
     setChoices({});
     if (!file) return;
     setFileName(file.name);
-    if (!/\.xlsx$/i.test(file.name)) {
-      setError("Envie a planilha exportada do Base44 em .xlsx (Excel). No Excel, use “Salvar como” → Pasta de Trabalho do Excel (.xlsx).");
+    if (!/\.(xlsx|csv)$/i.test(file.name)) {
+      setError("Envie a planilha em .xlsx (Excel) ou .csv. No Excel, use “Salvar como” → Pasta de Trabalho do Excel (.xlsx).");
       return;
     }
     if (file.size > 10_000_000) {
       setError("Arquivo grande demais (máximo 10 MB). Exporte os pedidos em partes (por mês, por exemplo).");
+      return;
+    }
+    if (/\.csv$/i.test(file.name)) {
+      // CSV de itens com os dados do pedido em cada linha (ex.: "Pedidos ... - Itens.csv").
+      const rows = parseCsv((await file.text()).replace(/^\uFEFF/, "")).filter((r, i) => i === 0 || r.some((c) => c.trim()));
+      const sheet = { name: "Itens", rows };
+      if (!isCombined(sheet)) {
+        setError("O CSV precisa ter as colunas Pedido, Cliente, Status do pedido e Produto.");
+        return;
+      }
+      setSheets([sheet]);
+      check([sheet], {});
       return;
     }
     let list: XlsxSheet[];
@@ -140,11 +153,11 @@ export function ImportOrders() {
     <Card title="Planilha do Base44">
       <div className="space-y-4">
         <label className="block text-sm">
-          <span className="mb-1 block font-medium">Planilha (.xlsx)</span>
+          <span className="mb-1 block font-medium">Planilha (.xlsx ou .csv)</span>
           <input
             ref={fileRef}
             type="file"
-            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             disabled={pending}
             onChange={(e) => onFile(e.target.files?.[0])}
             className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-stone-100 file:px-3 file:py-2 file:text-sm file:font-medium hover:file:bg-stone-200 dark:file:bg-white/10 dark:file:text-stone-100"

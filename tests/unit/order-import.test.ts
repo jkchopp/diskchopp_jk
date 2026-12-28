@@ -113,3 +113,25 @@ describe("importação de pedidos: planilha", () => {
     expect(parseBase44Workbook([{ name: "Pedidos", rows: [["Nº do pedido"]] }]).errors[0].message).toMatch(/Itens/);
   });
 });
+
+describe("CSV único de itens com dados do pedido", () => {
+  const csv = [
+    ["Pedido", "Status do pedido", "Cliente", "Tipo de cliente", "Data do pedido", "Entrega", "Recolha", "Produto", "Estilo", "Volume do barril (L)", "Quantidade", "Tipo do item", "Preço por litro (R$)", "Valor unitário (R$)", "Valor do item (R$)", "Status do pagamento", "Forma de pagamento"],
+    ["PED-1", "Recolhido", "Cliente Teste A", "Evento", "2026-12-28", "27/12/2026 15:35", "28/12/2026 12:44", "CHOPP X", "Pilsen", "50", "1", "Venda", "14,00", "700,00", "700,00", "Aguardando pagamento", "PIX"],
+    ["PED-2", "Confirmado", "Cliente Teste B", "Evento", "2026-12-28", "28/12/2026 16:10", "Não informada", "CHOPP Y", "Pilsen", "50", "3", "Venda", "20,00", "1.000,00", "3.000,00", "Aguardando pagamento", "PIX"],
+    ["PED-2", "Confirmado", "Cliente Teste B", "Evento", "2026-12-28", "28/12/2026 16:10", "Não informada", "CHOPP Y", "Pilsen", "50", "1", "Consignado", "20,00", "1.000,00", "1.000,00", "Aguardando pagamento", "PIX"],
+  ];
+  it("vira pedidos e itens; total soma só as vendas", () => {
+    const wb = parseBase44Workbook([{ name: "Itens", rows: csv }]);
+    expect(wb.errors).toEqual([]);
+    expect(wb.orders.map((o) => [o.code, o.status, o.dueCents, o.deliveryTime])).toEqual([
+      ["PED-1", "picked_up", 70000, "15:35"],
+      ["PED-2", "confirmed", 300000, "16:10"],
+    ]);
+    expect(wb.items.map((i) => [i.code, i.liters, i.quantity, i.unitCents, i.lineCents, i.modality])).toEqual([
+      ["PED-1", 50, 1, 70000, 70000, "sale"],
+      ["PED-2", 50, 3, 100000, 300000, "sale"],
+      ["PED-2", 50, 1, 100000, 100000, "consignment"],
+    ]);
+  });
+});

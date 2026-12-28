@@ -195,7 +195,8 @@ function table(sheet: SheetInput | undefined, aliases: Record<string, string>): 
   if (headerIdx < 0) return [];
   const map = new Map<string, number>();
   rows[headerIdx].forEach((h, i) => {
-    const f = aliases[normalizeHeader(h)];
+    // "Valor unitário (R$)" = "Valor unitário".
+    const f = aliases[normalizeHeader(h.replace(/\(\s*R\$\s*\)/gi, ""))];
     if (f && !map.has(f)) map.set(f, i);
   });
   const out: { line: number; get: Getter }[] = [];
@@ -247,6 +248,9 @@ const ITEM_ALIASES: Record<string, string> = {
   marca: "brand",
   estilo: "style",
   tamanhol: "liters",
+  volumedobarrill: "liters",
+  volumedobarril: "liters",
+  volumel: "liters",
   tamanho: "liters",
   litragem: "liters",
   litros: "liters",
@@ -295,10 +299,23 @@ function findSheet(sheets: SheetInput[], test: (k: string) => boolean): SheetInp
   return sheets.find((s) => test(normalizeHeader(s.name)));
 }
 
+/** Tabela única com colunas de pedido (cliente, status) e de item (produto) na mesma linha. */
+export function isCombined(sheet: SheetInput): boolean {
+  const header = (sheet.rows.find((r) => r.some((c) => clean(c))) ?? []).map((h) => normalizeHeader(h));
+  const has = (aliases: Record<string, string>, field: string) => header.some((h) => aliases[h] === field);
+  return has(ORDER_ALIASES, "code") && has(ORDER_ALIASES, "client") && has(ORDER_ALIASES, "status") && has(ITEM_ALIASES, "product");
+}
+
 export function parseBase44Workbook(sheets: SheetInput[]): Base44Workbook {
   const errors: Base44Workbook["errors"] = [];
-  const pSheet = findSheet(sheets, (k) => k === "pedidos") ?? findSheet(sheets, (k) => k.startsWith("pedido"));
-  const iSheet = findSheet(sheets, (k) => k === "itens" || k.startsWith("itens"));
+  let pSheet = findSheet(sheets, (k) => k === "pedidos") ?? findSheet(sheets, (k) => k.startsWith("pedido"));
+  let iSheet = findSheet(sheets, (k) => k === "itens" || k.startsWith("itens"));
+  // Planilha única (CSV de itens com os dados do pedido em cada linha): a mesma tabela serve de Pedidos e Itens.
+  const combinada = sheets.length === 1 && isCombined(sheets[0]);
+  if (combinada) {
+    pSheet = sheets[0];
+    iSheet = sheets[0];
+  }
   const sSheet = findSheet(sheets, (k) => k.startsWith("servic"));
   const gSheet = findSheet(sheets, (k) => k.startsWith("pagament"));
 
@@ -312,7 +329,7 @@ export function parseBase44Workbook(sheets: SheetInput[]): Base44Workbook {
       continue;
     }
     if (seen.has(code)) {
-      fail(`Pedido repetido na planilha (igual à linha ${seen.get(code)})`);
+      if (!combinada) fail(`Pedido repetido na planilha (igual à linha ${seen.get(code)})`);
       continue;
     }
     seen.set(code, line);
@@ -431,6 +448,16 @@ export function parseBase44Workbook(sheets: SheetInput[]): Base44Workbook {
     }
     const reversal = /^estorn/.test(normName(get("kind"))) || amount < 0;
     payments.push({ line, code, date, reversal, amountCents: Math.abs(amount), method: parseMethod(get("method")), notes: get("notes") });
+  }
+
+  if (combinada) {
+    // Sem colunas de total: o valor do pedido é a soma das vendas (consignado só conta se já consumido).
+    for (const o of orders) {
+      if (o.totalCents > 0) continue;
+      const due = items.filter((i) => i.code === o.code && (i.modality === "sale" || (i.modality === "consignment" && i.consumed))).reduce((t, i) => t + i.lineCents, 0);
+      o.totalCents = due;
+      o.dueCents = due;
+    }
   }
 
   if (!pSheet) errors.push({ sheet: "Pedidos", line: 0, code: "", message: "A planilha não tem a aba \"Pedidos\"." });
