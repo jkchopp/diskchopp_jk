@@ -85,9 +85,23 @@ export const clienteDados = z.object({
   nome_fantasia: z.string().max(300).nullish(),
   telefone: z.string().max(60).nullish(),
   email: z.string().max(200).nullish(),
+  /** "ponto_fixo" ou "evento" (aceita "eventual" de versões antigas). */
   tipo: z.string().max(30).nullish(),
+  /** Quando o cliente de lá foi criado a partir do DISK CHOPP: a ref do DISK CHOPP ("diskchopp:cli:<id>"). */
+  ref_principal: z.string().max(200).nullish(),
   atualizado_em: z.string().nullish(),
 });
+
+/** Tipo de cliente no contrato ⇄ DISK CHOPP. Nunca adivinhar: sem tipo conhecido → null. */
+export function tipoClienteContrato(kind: string): "ponto_fixo" | "evento" {
+  return kind === "fixed" ? "ponto_fixo" : "evento";
+}
+export function tipoClienteLocal(tipo: string | null | undefined): "fixed" | "event" | null {
+  const t = (tipo ?? "").toLowerCase().replace(/[\s-]+/g, "_");
+  if (t === "ponto_fixo" || t === "fixo") return "fixed";
+  if (t === "evento" || t === "eventual") return "event";
+  return null;
+}
 
 export const parcela = z.object({
   vencimento: dia.nullish(),
@@ -143,7 +157,7 @@ export const canceladoDados = z.object({
   cancelado_em: z.string().nullish(),
 });
 
-export const TIPOS = ["cliente.upsert", "titulo.upsert", "pagamento.registrado", "pagamento.estornado", "titulo.cancelado"] as const;
+export const TIPOS = ["cliente.upsert", "produto.upsert", "titulo.upsert", "pagamento.registrado", "pagamento.estornado", "titulo.cancelado"] as const;
 export type TipoEvento = (typeof TIPOS)[number];
 
 export const eventoBase = z.object({
@@ -187,11 +201,12 @@ export const refLocal = {
   cliente: (id: string) => `${SIGLA}:cli:${id}`,
   titulo: (id: string) => `${SIGLA}:tit:${id}`,
   pagamento: (id: string) => `${SIGLA}:pag:${id}`,
+  produto: (id: string) => `${SIGLA}:prod:${id}`,
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** "diskchopp:tit:<uuid>" → uuid (só se a referência for nossa). */
-export function idLocalDe(ref: string | null | undefined, tipo: "cli" | "tit" | "pag"): string | null {
+export function idLocalDe(ref: string | null | undefined, tipo: "cli" | "tit" | "pag" | "prod"): string | null {
   if (!ref) return null;
   const m = ref.split(":");
   if (m.length !== 3 || m[0] !== SIGLA || m[1] !== tipo || !UUID.test(m[2])) return null;

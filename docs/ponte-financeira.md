@@ -1,8 +1,10 @@
 # Ponte financeira — DISK CHOPP ⇄ JK GESTÃO ⇄ Gestão Multi Empresas
 
 Contrato único que os três sistemas implementam. Cada sistema mantém seus próprios dados
-(pedidos, itens, estoque ficam onde estão); a ponte troca **apenas a parte financeira**:
-clientes, títulos a receber (valor, pago, em aberto, vencimento, boleto) e pagamentos.
+(pedidos, itens, estoque ficam onde estão). A ponte troca, em tempo real:
+- **cadastros** (o DISK CHOPP é o sistema principal): clientes completos — sempre marcados como
+  **ponto fixo** ou **evento** — e produtos com litragens e preços;
+- **financeiro**: títulos a receber (valor, pago, em aberto, vencimento, boleto) e pagamentos.
 
 Versão do contrato: **v1**. Qualquer mudança incompatível vira `/v2`.
 
@@ -20,7 +22,14 @@ Regras de dono:
 - **Título**: o sistema que criou é o dono do valor, vencimento e cancelamento. Os outros só leem.
 - **Pagamento**: qualquer sistema pode registrar. Cada pagamento tem um id global único
   (`origem:id`), então nunca é contado duas vezes. Estorno só pelo sistema que registrou.
-- **Cliente**: identificado pelo CNPJ/CPF (só dígitos). Sem documento → vínculo manual, guardado.
+- **Cliente e produto**: o **DISK CHOPP é o sistema principal**. Cliente ou produto cadastrado/alterado
+  no DISK CHOPP chega na hora nos outros sistemas, que **criam se não existir e atualizam se existir**.
+  A chave é a `ref` (`diskchopp:cli:<id>`, `diskchopp:prod:<id>`), nunca o nome.
+- **Ponto fixo × evento**: é parte da identidade do cliente. O mesmo CNPJ/CPF pode ter um cadastro de
+  ponto fixo e outro de evento no DISK CHOPP — são **dois clientes diferentes** e não podem ser juntados.
+  Quem recebe guarda o `tipo` e mostra na tela; se o `tipo` mudar no DISK CHOPP, atualiza lá também.
+- Cliente criado em outro sistema: vai para o DISK CHOPP só para ser **ligado** (por CNPJ/CPF do mesmo
+  tipo, ou manualmente na tela); o DISK CHOPP não cria cadastro a partir de outro sistema.
 
 ## 2. Transporte e segurança
 
@@ -52,7 +61,8 @@ Regras de dono:
 
 ## 3. Eventos
 
-Lote: `{ "eventos": [Evento, ...] }` (máx. 100 por lote).
+Lote: `{ "eventos": [Evento, ...] }` (máx. 100 por lote). Ordem dentro do lote:
+produtos → clientes → títulos → pagamentos (cada evento já encontra o que referencia).
 
 Campos comuns de todo evento:
 ```json
@@ -68,19 +78,58 @@ Campos comuns de todo evento:
 Valores em **centavos (inteiro)**. Datas em ISO 8601; datas sem hora como `AAAA-MM-DD`.
 Documento só com dígitos.
 
-### `cliente.upsert`
+### `cliente.upsert`  (o DISK CHOPP é o principal; quem recebe cria ou atualiza)
 ```json
 {
   "ref": "diskchopp:cli:<uuid>",
+  "versao": 812,                      // cresce a cada mudança; ignorar versão menor ou igual à já salva
+  "tipo": "ponto_fixo",               // OBRIGATÓRIO: "ponto_fixo" ou "evento" ("eventual" = evento, versões antigas)
   "documento": "12345678000190",     // CNPJ/CPF só dígitos, ou null
   "nome": "Razão social ou nome",
-  "nome_fantasia": "…",              // opcional
-  "telefone": "…",                   // opcional
-  "email": "…",                      // opcional
-  "tipo": "ponto_fixo|eventual",     // opcional
+  "nome_fantasia": "…",
+  "telefone": "…",
+  "email": "…",
+  "endereco": { "logradouro": "…", "numero": "…", "complemento": null, "bairro": "…",
+                "cidade": "…", "uf": "SP", "cep": "01001000" },   // ou null
+  "contatos": [ { "nome": "…", "cargo": "Gerente", "telefone": "…" } ],
+  "condicao_pagamento": "Boleto 30 dias",                          // ou null
+  "situacao": "ativo",                // "ativo" | "inativo" | "prospecto"
+  "ativo": true,
+  "mesclado_em": null,                // se o cadastro foi juntado a outro: a ref do que ficou
+  "precos_especiais": [               // preços combinados só com este cliente (substituem a tabela)
+    { "produto_ref": "diskchopp:prod:<uuid>", "litros": 50, "preco_litro_e4": 129000, "valor_barril": 64500 }
+  ],
+  "ref_principal": null,              // só quando OUTRO sistema envia um cliente que veio do DISK CHOPP
   "atualizado_em": "…"
 }
 ```
+Como aplicar (quem recebe):
+1. Procurar pela `ref`. Achou → atualizar tudo (inclusive o `tipo`).
+2. Não achou → procurar por `documento` **com o mesmo `tipo`** e ainda sem `ref` do DISK CHOPP.
+   Um só → ligar a esse e atualizar. Nenhum → **criar**. Mais de um → criar e marcar para conferência.
+3. `mesclado_em` preenchido → desativar este cadastro e passar a usar o indicado.
+4. Não reenviar ao DISK CHOPP um cliente que veio dele. Se reenviar, mandar `ref_principal` com a ref do DISK CHOPP.
+
+### `produto.upsert`  (só o DISK CHOPP envia)
+```json
+{
+  "ref": "diskchopp:prod:<uuid>",
+  "versao": 813,
+  "nome": "JK PILSEN",
+  "marca": "JK",
+  "tipo_cerveja": "Pilsen",
+  "ativo": true,
+  "variantes": [
+    { "litros": 30, "ativo": true,
+      "valor_barril_ponto_fixo": 42000, "valor_barril_evento": 48000,      // centavos (o que o cliente paga pelo barril)
+      "preco_litro_ponto_fixo_e4": 140000, "preco_litro_evento_e4": 160000 } // por litro em 1/10.000 de real (precisão total)
+  ],
+  "atualizado_em": "…"
+}
+```
+Preço de **ponto fixo** e de **evento** são tabelas diferentes: usar o do tipo do cliente.
+Preço `null` = sem preço de tabela para aquele tipo. O custo não é enviado.
+Criar se não existir, atualizar se existir (pela `ref`). Produto inativo continua existindo (pedidos antigos).
 
 ### `titulo.upsert`  (enviado pelo dono, sempre com o estado completo)
 ```json
@@ -169,7 +218,8 @@ ponte) e devolve um `titulo.upsert` com os novos `valor_pago` / `valor_aberto` /
 - Rascunho não gera título. Pedido cancelado ou excluído → `titulo.cancelado`.
 - Pagamento recebido de outro sistema vira recebimento no pedido (usuário "Ponte financeira") e o
   título atualizado é reenviado logo em seguida.
-- Títulos de outros sistemas não são importados no DISK CHOPP (resposta `ignorado`).
+- Títulos e produtos de outros sistemas não são importados no DISK CHOPP (resposta `ignorado`).
+- Cliente vindo de outro sistema é só ligado (CNPJ/CPF do mesmo tipo ou manualmente), nunca criado.
 - Rotina diária às 03:17 (horário de Brasília) reenvia falhas e confere.
 
 ## 7. Testes mínimos

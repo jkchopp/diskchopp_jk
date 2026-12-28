@@ -1031,7 +1031,7 @@ export const ponteVinculo = app.table("ponte_vinculo", {
   tipo: text("tipo").notNull(),
   refExterna: text("ref_externa").notNull().unique(),
   idLocal: uuid("id_local"),
-  resumo: jsonb("resumo").$type<{ nome?: string; documento?: string | null; telefone?: string }>().notNull().default({}),
+  resumo: jsonb("resumo").$type<{ nome?: string; documento?: string | null; telefone?: string; tipo?: "fixed" | "event" }>().notNull().default({}),
   ignorado: boolean("ignorado").notNull().default(false),
   criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
   atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),

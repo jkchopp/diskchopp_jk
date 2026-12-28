@@ -33,7 +33,7 @@ export async function ponteHistoricoAction() {
   let msg = "";
   const r = await run(async (ctx) => {
     const h = await ponteEnviarHistorico(ctx);
-    msg = `${h.titulos} pedido(s) colocados na fila. ${resumo(h.envio)}`;
+    msg = `Na fila: ${h.produtos} produto(s), ${h.clientes} cliente(s), ${h.titulos} pedido(s), ${h.pagamentos} recebimento(s). ${resumo(h.envio)}`;
   }, { revalidate: R });
   return r.ok ? { ...r, message: msg } : r;
 }

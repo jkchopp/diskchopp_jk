@@ -4,7 +4,7 @@ import { todayISO } from "@/domain/dates";
 import { withSystem, withUser } from "../db/client";
 import { q } from "../services/common";
 import { charges, orders, ponteDestino, ponteEntrada, ponteErro, ponteSaida } from "../db/schema";
-import { dadosTitulos, montarClientes, montarPagamentos, montarTitulos } from "./montar";
+import { dadosTitulos, montarClientes, montarPagamentos, montarProdutos, montarTitulos } from "./montar";
 import { MAX_LOTE, NOME_PARCEIRO, cabecalhos, destinosAtivos, idLocalDe, parceiroConfig, tituloDados, type Evento, type Parceiro, type ResultadoEvento } from "./protocol";
 import { roboCtx } from "./robo";
 
@@ -21,7 +21,7 @@ async function garantirDestino(p: Parceiro) {
 }
 
 /** Anota entidades para (re)envio — usado pelo histórico, conferência e botão "reenviar". */
-export async function enfileirar(tipo: "cliente" | "titulo" | "pagamento", ids: string[]) {
+export async function enfileirar(tipo: "cliente" | "titulo" | "pagamento" | "produto", ids: string[]) {
   if (!ids.length) return;
   await withSystem(async (tx) => {
     for (let i = 0; i < ids.length; i += 500) await tx.insert(ponteSaida).values(ids.slice(i, i + 500).map((entidadeId) => ({ tipo, entidadeId })));
@@ -29,24 +29,30 @@ export async function enfileirar(tipo: "cliente" | "titulo" | "pagamento", ids: 
 }
 
 /** Primeira ligação: todo o histórico (clientes com pedido, pedidos confirmados, recebimentos). */
-export async function enviarHistorico(): Promise<number> {
+export type ResumoHistorico = { produtos: number; clientes: number; titulos: number; pagamentos: number };
+
+/** Coloca na fila todo o cadastro (produtos e clientes, ponto fixo e evento) e todo o financeiro. */
+export async function enviarHistorico(): Promise<ResumoHistorico> {
   // Roda como o robô da ponte: o modo "sistema" do banco não enxerga pedidos/clientes (RLS).
   const ctx = await roboCtx();
   return withUser(ctx.user.id, async (tx) => {
     const r = await tx.execute(sql`
-      with c as (
+      with pr as (
         insert into app.ponte_saida (tipo, entidade_id)
-        select 'cliente', id from app.customers where merged_into_id is null
-          and id in (select customer_id from app.orders where status <> 'draft')
-        returning 1),
+        select 'produto', id from app.products returning 1),
+      c as (
+        insert into app.ponte_saida (tipo, entidade_id)
+        select 'cliente', id from app.customers returning 1),
       t as (
         insert into app.ponte_saida (tipo, entidade_id)
         select 'titulo', id from app.orders where status <> 'draft' returning 1),
       p as (
         insert into app.ponte_saida (tipo, entidade_id)
         select 'pagamento', id from app.payments where order_id is not null and status in ('valid','reversed') returning 1)
-      select (select count(*) from t)::int as n`);
-    return Number((r.rows[0] as { n: number }).n);
+      select (select count(*) from pr)::int as produtos, (select count(*) from c)::int as clientes,
+             (select count(*) from t)::int as titulos, (select count(*) from p)::int as pagamentos`);
+    const x = r.rows[0] as ResumoHistorico;
+    return { produtos: Number(x.produtos), clientes: Number(x.clientes), titulos: Number(x.titulos), pagamentos: Number(x.pagamentos) };
   });
 }
 
@@ -74,13 +80,14 @@ async function eventosDoTrecho(linhas: { id: number; tipo: string; entidadeId: s
   const eventos: Evento[] = [];
   const origemDe = new Map<string, { tipo: string; entidadeId: string }>();
   await withUser(ctx.user.id, async (tx) => {
-    // Ordem: clientes → títulos → pagamentos (o outro lado já conhece o título quando o pagamento chega).
+    // Ordem: produtos → clientes → títulos → pagamentos (cada um já encontra do outro lado o que referencia).
     const juntar = (tipo: string, evs: Evento[], id: string) => {
       for (const e of evs) {
         eventos.push(e);
         origemDe.set(e.id, { tipo, entidadeId: id });
       }
     };
+    for (const id of ids("produto")) juntar("produto", await montarProdutos(tx, [id], ultimo.get(`produto:${id}`)!), id);
     for (const id of ids("cliente")) juntar("cliente", await montarClientes(tx, [id], ultimo.get(`cliente:${id}`)!), id);
     for (const id of ids("titulo")) juntar("titulo", await montarTitulos(tx, [id], ultimo.get(`titulo:${id}`)!), id);
     for (const id of ids("pagamento")) juntar("pagamento", await montarPagamentos(tx, [id], ultimo.get(`pagamento:${id}`)!), id);

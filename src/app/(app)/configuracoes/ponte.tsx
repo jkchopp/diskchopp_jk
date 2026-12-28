@@ -33,15 +33,16 @@ export async function PonteFinanceira({ ctx }: { ctx: Ctx }) {
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "";
   const nosso = host ? `https://${host}` : "";
   const algumAtivo = s.parceiros.some((p) => p.ativo);
-  const opcoes = clientes.map((c) => ({ value: c.id, label: c.name, hint: [c.document ? formatTaxId(c.document) : "", customerHint(c)].filter(Boolean).join(" · ") }));
+  const opcoes = clientes.map((c) => ({ value: c.id, kind: c.kind, label: c.name, hint: [c.kind === "fixed" ? "Ponto fixo" : "Evento", c.document ? formatTaxId(c.document) : "", customerHint(c)].filter(Boolean).join(" · ") }));
 
   return (
     <div className="space-y-4">
       <Card title="Como funciona">
         <p className="text-sm text-stone-600 dark:text-stone-400">
-          O DISK CHOPP avisa os outros sistemas da JK sobre a parte financeira dos pedidos: cliente, valor, quanto foi pago, o que está em aberto, vencimento e boleto.
-          Itens e produtos não são enviados. Baixas feitas lá (boleto pago, por exemplo) voltam como recebimento aqui, em nome do usuário “Ponte financeira”.
-          As mudanças seguem na hora; uma conferência automática roda todo dia de madrugada.
+          O DISK CHOPP é o sistema principal. Todo cliente cadastrado ou alterado aqui (sempre marcado como ponto fixo ou evento) e todo produto com seus preços
+          vão na hora para os outros sistemas da JK, que criam ou atualizam o mesmo cadastro lá. Dos pedidos segue só a parte financeira: valor, quanto foi pago,
+          o que está em aberto, vencimento e boleto (itens não). Baixas feitas lá (boleto pago, por exemplo) voltam como recebimento aqui, em nome do usuário
+          “Ponte financeira”. Uma conferência automática roda todo dia de madrugada.
         </p>
         {nosso ? (
           <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
@@ -109,7 +110,7 @@ export async function PonteFinanceira({ ctx }: { ctx: Ctx }) {
               variant="secondary"
               title="Enviar todo o histórico"
               confirmLabel="Enviar"
-              description="Coloca na fila todos os pedidos confirmados (pagos e em aberto), seus clientes e recebimentos. Use na primeira ligação ou para refazer a sincronização. Os outros sistemas não duplicam nada: cada registro tem um código único."
+              description="Coloca na fila todos os produtos com preços, todos os clientes (ponto fixo e evento), todos os pedidos confirmados (pagos e em aberto) e os recebimentos. Use na primeira ligação ou para refazer a sincronização. Os outros sistemas não duplicam nada: cada registro tem um código único."
             />
           </div>
         </Card>
@@ -137,11 +138,12 @@ export async function PonteFinanceira({ ctx }: { ctx: Ctx }) {
                 <div className="mb-2 text-sm">
                   <span className="font-semibold">{v.resumo.nome || "(sem nome)"}</span>
                   <span className="text-stone-500"> · {v.resumo.documento ? formatTaxId(v.resumo.documento) : "sem documento"} · {v.origem === "jkgestao" ? "JK GESTÃO" : "Multi Empresas"}</span>
+                  {v.resumo.tipo ? <Badge tone={v.resumo.tipo === "fixed" ? "blue" : "yellow"}>{v.resumo.tipo === "fixed" ? "Ponto fixo" : "Evento"}</Badge> : null}
                 </div>
                 <div className="flex flex-wrap items-end gap-2">
                   <ActionForm action={ponteVincularAction} className="flex min-w-0 flex-1 flex-wrap items-end gap-2">
                     <input type="hidden" name="vinculoId" value={v.id} />
-                    <SearchSelectField label="Cliente do DISK CHOPP" name="customerId" required options={opcoes} className="min-w-0 flex-1 basis-64" />
+                    <SearchSelectField label="Cliente do DISK CHOPP" name="customerId" required options={v.resumo.tipo ? opcoes.filter((o) => o.kind === v.resumo.tipo) : opcoes} className="min-w-0 flex-1 basis-64" />
                     <SubmitButton variant="secondary">Ligar</SubmitButton>
                   </ActionForm>
                   <ActionForm action={ponteVincularAction}>

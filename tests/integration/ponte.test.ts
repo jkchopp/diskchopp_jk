@@ -12,6 +12,9 @@ import { ctxFor, seedDemoOrders } from "@/server/seed-demo";
 import type { Ctx } from "@/server/context";
 import { receivables } from "@/server/services/finance";
 import { cancelOrder } from "@/server/services/orders";
+import { saveCustomer } from "@/server/services/customers";
+import { saveProduct } from "@/server/services/products";
+import { withCnpjCheckDigits } from "@/domain/tax-id";
 import { ponteStatus, ponteVincularCliente } from "@/server/ponte/admin";
 import { enviarHistorico, enviarPara, titulosAlterados } from "@/server/ponte/enviar";
 import { assinar, verificar, type Evento } from "@/server/ponte/protocol";
@@ -83,7 +86,7 @@ describe("Assinatura", () => {
 
 describe("Envio", () => {
   it("envia histórico: clientes, títulos e pagamentos, sem itens do pedido", async () => {
-    expect(await enviarHistorico()).toBeGreaterThan(0);
+    expect((await enviarHistorico()).titulos).toBeGreaterThan(0);
     const r = await enviarPara("jkgestao", true);
     expect(r.erro).toBeUndefined();
     const tipos = new Set(todos().map((e) => e.tipo));
@@ -94,9 +97,11 @@ describe("Envio", () => {
     expect(t).toHaveProperty("valor_total");
     expect(t).toHaveProperty("valor_aberto");
     expect(t).not.toHaveProperty("items");
-    expect(JSON.stringify(todos())).not.toMatch(/order_items|variant|litros/i);
+    // Dos pedidos vai só o financeiro: nada de itens.
+    expect(JSON.stringify(todos().filter((e) => e.tipo.startsWith("titulo")))).not.toMatch(/order_items|variant|litros/i);
     // Clientes antes de títulos; títulos antes de pagamentos.
     const ordem = todos().map((e) => e.tipo);
+    expect(ordem.indexOf("produto.upsert")).toBeLessThan(ordem.indexOf("cliente.upsert"));
     expect(ordem.indexOf("cliente.upsert")).toBeLessThan(ordem.indexOf("titulo.upsert"));
   });
 
@@ -210,3 +215,96 @@ describe("Cancelamento e conferência", () => {
     expect((await listRoles(admin)).some((r) => r.key === "ponte")).toBe(false);
   });
 });
+
+describe("Cadastros em tempo real (DISK CHOPP é o principal)", () => {
+  const doc = withCnpjCheckDigits("771234560001");
+  let fixoId = "";
+  let eventoId = "";
+
+  it("cliente novo segue na hora, com ponto fixo ou evento e dados completos", async () => {
+    fixoId = await saveCustomer(admin, {
+      kind: "fixed",
+      personType: "pj",
+      name: "Bar Fictício do Centro",
+      legalName: "Bar Fictício Ltda",
+      document: doc,
+      phone: "11999990000",
+      address: { street: "Rua Teste", number: "10", city: "São Paulo", state: "SP", zip: "01001-000" },
+    });
+    eventoId = await saveCustomer(admin, { kind: "event", personType: "pj", name: "Bar Fictício — Festas", document: doc }, { quick: true });
+    recebidos = [];
+    await enviarPara("jkgestao", true);
+    const cli = (id: string) => todos().find((e) => e.tipo === "cliente.upsert" && (e.dados as { ref: string }).ref === `diskchopp:cli:${id}`)?.dados as Record<string, unknown>;
+    expect(cli(fixoId)).toMatchObject({ tipo: "ponto_fixo", documento: doc, nome: "Bar Fictício Ltda", situacao: "ativo" });
+    expect((cli(fixoId).endereco as { cidade: string; cep: string }).cidade).toBe("São Paulo");
+    expect((cli(fixoId).endereco as { cep: string }).cep).toBe("01001000");
+    expect(cli(eventoId)).toMatchObject({ tipo: "evento", documento: doc });
+  });
+
+  it("mudar de evento para ponto fixo também segue", async () => {
+    await saveCustomer(admin, { id: eventoId, kind: "fixed", personType: "pj", name: "Bar Fictício — Festas", document: doc });
+    recebidos = [];
+    await enviarPara("jkgestao", true);
+    const e = todos().find((x) => x.tipo === "cliente.upsert" && (x.dados as { ref: string }).ref === `diskchopp:cli:${eventoId}`);
+    expect((e!.dados as { tipo: string }).tipo).toBe("ponto_fixo");
+    await saveCustomer(admin, { id: eventoId, kind: "event", personType: "pj", name: "Bar Fictício — Festas", document: doc });
+    await enviarPara("jkgestao", true);
+  });
+
+  it("produto e preço novos seguem na hora, com valor de ponto fixo e de evento", async () => {
+    const id = await saveProduct(admin, {
+      beerType: "Pilsen",
+      brand: "Marca Fictícia",
+      name: "CHOPP TESTE PONTE",
+      status: "active",
+      variants: [{ liters: 30, costPerLiterE4: 50000, priceFixedE4: 140000, priceEventE4: 160000, status: "active" }],
+    });
+    recebidos = [];
+    await enviarPara("jkgestao", true);
+    const ev = todos().find((x) => x.tipo === "produto.upsert");
+    expect(ev).toBeTruthy();
+    const d = ev!.dados as { ref: string; ativo: boolean; variantes: Record<string, unknown>[] };
+    expect(d.ref).toBe(`diskchopp:prod:${id}`);
+    expect(d.variantes[0]).toMatchObject({ litros: 30, valor_barril_ponto_fixo: 42000, valor_barril_evento: 48000 });
+    expect(JSON.stringify(d)).not.toMatch(/cost|custo/i);
+    // Produtos vão antes de clientes e títulos no lote.
+    const ordem = todos().map((x) => x.tipo);
+    expect(ordem[0]).toBe("produto.upsert");
+  });
+
+  it("cliente de lá com o mesmo CNPJ liga só no cadastro do mesmo tipo", async () => {
+    await receberLote("jkgestao", {
+      eventos: [
+        ev("jkgestao:evt:30", "cliente.upsert", { ref: "jkgestao:cli:30", documento: doc, nome: "Bar Fictício", tipo: "evento" }),
+        ev("jkgestao:evt:31", "cliente.upsert", { ref: "jkgestao:cli:31", documento: doc, nome: "Bar Fictício", tipo: null }),
+        ev("jkgestao:evt:32", "cliente.upsert", { ref: "jkgestao:cli:32", documento: null, nome: "Outro", tipo: "ponto_fixo", ref_principal: `diskchopp:cli:${fixoId}` }),
+      ],
+    });
+    const v = async (ref: string) => (await getPool().query("select id, id_local from app.ponte_vinculo where ref_externa = $1", [ref])).rows[0];
+    expect((await v("jkgestao:cli:30")).id_local).toBe(eventoId);
+    // Sem tipo e com dois cadastros (fixo e evento) para o mesmo CNPJ: não adivinha, vai para a lista.
+    expect((await v("jkgestao:cli:31")).id_local).toBeNull();
+    // Veio do DISK CHOPP (ref_principal): liga direto.
+    expect((await v("jkgestao:cli:32")).id_local).toBe(fixoId);
+  });
+
+  it("não deixa ligar à mão um cliente de evento num de ponto fixo", async () => {
+    await receberLote("jkgestao", { eventos: [ev("jkgestao:evt:33", "cliente.upsert", { ref: "jkgestao:cli:33", documento: null, nome: "Sem doc", tipo: "evento" })] });
+    const id = (await getPool().query("select id from app.ponte_vinculo where ref_externa = 'jkgestao:cli:33'")).rows[0].id;
+    await expect(ponteVincularCliente(admin, { vinculoId: id, customerId: fixoId })).rejects.toThrow(/ponto fixo/);
+    await ponteVincularCliente(admin, { vinculoId: id, customerId: eventoId });
+  });
+
+  it("produto de outro sistema é ignorado (o DISK CHOPP é o principal)", async () => {
+    const [r] = await receberLote("jkgestao", { eventos: [ev("jkgestao:evt:40", "produto.upsert", { ref: "jkgestao:prod:1", nome: "X" })] });
+    expect(r.resultado).toBe("ignorado");
+  });
+
+  it("histórico completo inclui todos os clientes e produtos", async () => {
+    const h = await enviarHistorico();
+    const { rows } = await getPool().query("select (select count(*) from app.customers)::int c, (select count(*) from app.products)::int p");
+    expect(h.clientes).toBe(rows[0].c);
+    expect(h.produtos).toBe(rows[0].p);
+  });
+});
+

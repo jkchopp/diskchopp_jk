@@ -8,6 +8,7 @@ import { defaultAccountFor, registerPayment, reversePayment } from "../services/
 import {
   NOME_PARCEIRO,
   TIPOS,
+  tipoClienteLocal,
   clienteDados,
   estornoDados,
   eventoBase,
@@ -33,24 +34,27 @@ function mensagemSegura(e: unknown): string {
 async function vincularCliente(origem: Parceiro, dados: unknown) {
   const c = clienteDados.parse(dados);
   if (idLocalDe(c.ref, "cli")) throw new Ignorado("Cliente do próprio DISK CHOPP.");
-  const resumo = { nome: c.nome_fantasia || c.nome, documento: c.documento, telefone: c.telefone ?? undefined };
+  const kind = tipoClienteLocal(c.tipo);
+  const resumo = { nome: c.nome_fantasia || c.nome, documento: c.documento, telefone: c.telefone ?? undefined, tipo: kind ?? undefined };
   await withSystem(async (tx) => {
     const [v] = await tx.select().from(ponteVinculo).where(eq(ponteVinculo.refExterna, c.ref));
     if (v) {
       await tx.update(ponteVinculo).set({ resumo, atualizadoEm: new Date() }).where(eq(ponteVinculo.id, v.id));
       if (v.idLocal || v.ignorado) return;
     }
-    let idLocal: string | null = null;
-    if (c.documento && c.documento.length >= 11) {
+    let idLocal: string | null = idLocalDe(c.ref_principal, "cli");
+    if (!idLocal && c.documento && c.documento.length >= 11) {
+      // Mesmo CNPJ/CPF pode ter um cadastro de ponto fixo e outro de evento: nunca misturar.
       const ctx = await roboCtx();
       const achados = await withUser(ctx.user.id, (t2) =>
         t2
-          .select({ id: customers.id })
+          .select({ id: customers.id, kind: customers.kind })
           .from(customers)
           .where(and(isNull(customers.mergedIntoId), sql`regexp_replace(${customers.document}, '\\D', '', 'g') = ${c.documento}`))
-          .limit(2),
+          .limit(5),
       );
-      if (achados.length === 1) idLocal = achados[0].id;
+      const candidatos = kind ? achados.filter((x) => x.kind === kind) : achados;
+      if (candidatos.length === 1) idLocal = candidatos[0].id;
     }
     if (v) await tx.update(ponteVinculo).set({ idLocal }).where(eq(ponteVinculo.id, v.id));
     else await tx.insert(ponteVinculo).values({ origem, tipo: "cliente", refExterna: c.ref, idLocal, resumo });
@@ -114,6 +118,8 @@ async function aplicar(origem: Parceiro, tipo: TipoEvento, dados: unknown) {
       return aplicarPagamento(origem, dados);
     case "pagamento.estornado":
       return aplicarEstorno(origem, dados);
+    case "produto.upsert":
+      throw new Ignorado("O DISK CHOPP é o sistema principal de produtos e preços.");
     case "titulo.upsert":
     case "titulo.cancelado":
       // O DISK CHOPP é dono dos seus títulos; títulos de outros sistemas não entram aqui.

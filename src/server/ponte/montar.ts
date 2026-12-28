@@ -3,8 +3,9 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { todayISO } from "@/domain/dates";
 import type { Tx } from "../db/client";
 import { q } from "../services/common";
-import { charges, companySettings, customers, orders, payments, ponteVinculo } from "../db/schema";
-import { FORMA_PARA_CONTRATO, SIGLA, refLocal, type Evento, type TituloDados } from "./protocol";
+import { charges, companySettings, customerPrices, customers, orders, payments, ponteVinculo, productVariants, products } from "../db/schema";
+import { barrelCentsFromPerLiter } from "@/domain/money";
+import { FORMA_PARA_CONTRATO, SIGLA, refLocal, tipoClienteContrato, type Evento, type TituloDados } from "./protocol";
 import { PONTE_USER_ID } from "./robo";
 
 type Plano = { method?: string; amountCents?: number; boleto?: { issueDate?: string; days?: number; idCode?: string; code?: string; feeCents?: number; dueDateOverride?: string | null } };
@@ -26,23 +27,77 @@ async function empresa(tx: Tx) {
   return { documento: s?.doc ? s.doc.replace(/\D/g, "") || null : null, nome: s?.nome ?? null };
 }
 
+const doc = (d: string | null | undefined) => (d ? d.replace(/\D/g, "") || null : null);
+const vazio = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null);
+
+/**
+ * Cadastro completo do cliente. O DISK CHOPP é o sistema principal: quem recebe cria se não
+ * existir e atualiza se já existir (pela `ref`). `tipo` (ponto_fixo/evento) vai sempre.
+ */
 export async function montarClientes(tx: Tx, ids: string[], versao: number): Promise<Evento[]> {
   if (!ids.length) return [];
   const rows = await tx.select().from(customers).where(inArray(customers.id, ids));
-  return rows
-    .filter((c) => !c.mergedIntoId)
-    .map((c) =>
-      evento("cliente.upsert", `cli:${c.id}:${versao}`, {
-        ref: refLocal.cliente(c.id),
-        documento: c.document ? c.document.replace(/\D/g, "") || null : null,
-        nome: c.legalName || c.name,
-        nome_fantasia: c.name,
-        telefone: c.phone || null,
-        email: c.email || null,
-        tipo: c.kind === "fixed" ? "ponto_fixo" : "eventual",
-        atualizado_em: iso(c.updatedAt),
-      }),
-    );
+  const precos = await tx
+    .select({ c: customerPrices.customerId, p: customerPrices.productId, litros: customerPrices.liters, e4: customerPrices.priceE4 })
+    .from(customerPrices)
+    .where(and(inArray(customerPrices.customerId, ids), isNull(customerPrices.validTo)));
+  return rows.map((c) => {
+    const a = c.address ?? {};
+    const temEndereco = Object.values(a).some((v) => typeof v === "string" && v.trim());
+    return evento("cliente.upsert", `cli:${c.id}:${versao}`, {
+      ref: refLocal.cliente(c.id),
+      versao,
+      tipo: tipoClienteContrato(c.kind),
+      documento: doc(c.document),
+      nome: c.legalName || c.name,
+      nome_fantasia: c.name,
+      telefone: vazio(c.phone),
+      email: vazio(c.email),
+      endereco: temEndereco
+        ? { logradouro: vazio(a.street), numero: vazio(a.number), complemento: vazio(a.complement), bairro: vazio(a.district), cidade: vazio(a.city), uf: vazio(a.state), cep: doc(a.zip) }
+        : null,
+      contatos: (c.contacts ?? []).map((k) => ({ nome: k.name, cargo: k.role ?? null, telefone: k.phone ?? null })),
+      condicao_pagamento: vazio(c.paymentTerms),
+      situacao: c.mergedIntoId || c.commercialStatus === "inactive" ? "inativo" : c.commercialStatus === "prospect" ? "prospecto" : "ativo",
+      ativo: !c.mergedIntoId && c.commercialStatus !== "inactive",
+      // Cadastro juntado a outro: quem recebe junta/desativa este e passa a usar o indicado.
+      mesclado_em: c.mergedIntoId ? refLocal.cliente(c.mergedIntoId) : null,
+      precos_especiais: precos
+        .filter((x) => x.c === c.id)
+        .map((x) => ({ produto_ref: refLocal.produto(x.p), litros: x.litros, preco_litro_e4: x.e4, valor_barril: barrelCentsFromPerLiter(x.e4, x.litros) })),
+      atualizado_em: iso(c.updatedAt),
+    });
+  });
+}
+
+/** Produto com as litragens e os preços de tabela (ponto fixo e evento). Custo não sai do DISK CHOPP. */
+export async function montarProdutos(tx: Tx, ids: string[], versao: number): Promise<Evento[]> {
+  if (!ids.length) return [];
+  const rows = await tx.select().from(products).where(inArray(products.id, ids));
+  const vars = await tx.select().from(productVariants).where(inArray(productVariants.productId, ids));
+  const cent = (e4: number | null, l: number) => (e4 == null ? null : barrelCentsFromPerLiter(e4, l));
+  return rows.map((p) =>
+    evento("produto.upsert", `prod:${p.id}:${versao}`, {
+      ref: refLocal.produto(p.id),
+      versao,
+      nome: p.name,
+      marca: p.brand,
+      tipo_cerveja: p.beerType,
+      ativo: p.status === "active",
+      variantes: vars
+        .filter((v) => v.productId === p.id)
+        .sort((x, y) => x.liters - y.liters)
+        .map((v) => ({
+          litros: v.liters,
+          ativo: v.status === "active" && p.status === "active",
+          valor_barril_ponto_fixo: cent(v.priceFixedE4, v.liters),
+          valor_barril_evento: cent(v.priceEventE4, v.liters),
+          preco_litro_ponto_fixo_e4: v.priceFixedE4,
+          preco_litro_evento_e4: v.priceEventE4,
+        })),
+      atualizado_em: iso(p.updatedAt),
+    }),
+  );
 }
 
 /** Estado financeiro do pedido como título (sem itens). */

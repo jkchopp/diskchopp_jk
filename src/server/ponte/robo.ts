@@ -12,7 +12,7 @@ import { PONTE_USER_ID } from "./ids";
 export { PONTE_USER_ID };
 const ROLE_KEY = "ponte";
 // "orders.edit" só porque o registro de recebimento trava a linha do pedido (FOR UPDATE exige a política de escrita).
-const PERMISSOES = ["ponte.sync", "orders.view", "orders.edit", "customers.view", "finance.view", "finance.payment_register", "finance.payment_reverse", "settings.view"];
+const PERMISSOES = ["ponte.sync", "orders.view", "orders.edit", "customers.view", "products.view", "finance.view", "finance.payment_register", "finance.payment_reverse", "settings.view"];
 
 let pronto: Promise<void> | null = null;
 
