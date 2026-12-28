@@ -12,6 +12,7 @@ import { auditTrail } from "@/server/services/metrics";
 import { getSettings, listAccounts, listCategories, listRoles } from "@/server/services/settings";
 import { listUsers } from "@/server/services/users";
 import { resetMfaAction, setUserStatusAction } from "./actions";
+import { PonteFinanceira } from "./ponte";
 import { AccountForm, CategoryForm, ResetAccess, RoleForm, SettingsForm, UserForm } from "./forms";
 
 export const metadata: Metadata = { title: "Configurações" };
@@ -31,6 +32,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     ...(can(ctx, "finance.view") ? [{ key: "contas", label: "Contas e categorias" }] : []),
     ...(can(ctx, "users.admin") ? [{ key: "usuarios", label: "Usuários" }, { key: "perfis", label: "Perfis e permissões" }] : []),
     ...(can(ctx, "audit.view") ? [{ key: "auditoria", label: "Auditoria" }] : []),
+    ...(can(ctx, "settings.edit") ? [{ key: "ponte", label: "Ponte financeira" }] : []),
   ];
   const tab = tabs.find((t) => t.key === sp.tab)?.key ?? tabs[0]?.key;
   return (
@@ -48,6 +50,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       {tab === "usuarios" ? <Users ctx={ctx} /> : null}
       {tab === "perfis" ? <Roles ctx={ctx} /> : null}
       {tab === "auditoria" ? <Audit ctx={ctx} page={Number(sp.page) || 1} action={sp.acao} /> : null}
+      {tab === "ponte" ? <PonteFinanceira ctx={ctx} /> : null}
     </>
   );
 }

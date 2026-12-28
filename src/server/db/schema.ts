@@ -8,6 +8,7 @@
 import { sql } from "drizzle-orm";
 import type { CustomerSnapshot, RegistryInfo } from "@/domain/registry";
 import {
+  bigint,
   bigserial,
   boolean,
   customType,
@@ -993,3 +994,63 @@ export const cnpjLookups = app.table(
   },
   (t) => [index("cnpj_lookups_tax_idx").on(t.taxId, t.createdAt), index("cnpj_lookups_user_idx").on(t.userId, t.createdAt)],
 );
+
+// ─────────────── Ponte financeira (docs/ponte-financeira.md) ───────────────
+
+export const ponteSaida = app.table("ponte_saida", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  tipo: text("tipo").notNull(), // cliente | titulo | pagamento
+  entidadeId: uuid("entidade_id").notNull(),
+  criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const ponteDestino = app.table("ponte_destino", {
+  sigla: text("sigla").primaryKey(),
+  cursor: bigint("cursor", { mode: "number" }).notNull().default(0),
+  ultimoEnvioEm: ts("ultimo_envio_em"),
+  ultimoSucessoEm: ts("ultimo_sucesso_em"),
+  ultimoErro: text("ultimo_erro"),
+  falhas: integer("falhas").notNull().default(0),
+  proximaTentativaEm: ts("proxima_tentativa_em"),
+  conferidoAte: ts("conferido_ate"),
+  ultimaConferencia: jsonb("ultima_conferencia").$type<{ em: string; verificados: number; divergentes: number; erro?: string }>(),
+});
+
+export const ponteEntrada = app.table("ponte_entrada", {
+  eventoId: text("evento_id").primaryKey(),
+  origem: text("origem").notNull(),
+  tipo: text("tipo").notNull(),
+  recebidoEm: timestamp("recebido_em", { withTimezone: true }).notNull().defaultNow(),
+  resultado: text("resultado").notNull(), // ok | ignorado | erro
+  mensagem: text("mensagem").notNull().default(""),
+});
+
+export const ponteVinculo = app.table("ponte_vinculo", {
+  id: id(),
+  origem: text("origem").notNull(),
+  tipo: text("tipo").notNull(),
+  refExterna: text("ref_externa").notNull().unique(),
+  idLocal: uuid("id_local"),
+  resumo: jsonb("resumo").$type<{ nome?: string; documento?: string | null; telefone?: string }>().notNull().default({}),
+  ignorado: boolean("ignorado").notNull().default(false),
+  criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const ponteErro = app.table("ponte_erro", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  sentido: text("sentido").notNull(), // envio | recebimento
+  sistema: text("sistema").notNull(),
+  tipo: text("tipo").notNull(),
+  entidadeId: uuid("entidade_id"),
+  eventoId: text("evento_id"),
+  mensagem: text("mensagem").notNull(),
+  criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  resolvidoEm: ts("resolvido_em"),
+});
+
+export const ponteConfig = app.table("ponte_config", {
+  id: integer("id").primaryKey().default(1),
+  contaBaixasId: uuid("conta_baixas_id").references(() => financialAccounts.id),
+  atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+});

@@ -1,3 +1,4 @@
+import { PONTE_USER_ID } from "../ponte/ids";
 import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { addDays, todayISO, zonedToInstant } from "@/domain/dates";
@@ -1300,7 +1301,7 @@ export async function orderFormOptions(ctx: Ctx) {
       .from(equipment)
       .where(ne(equipment.status, "written_off"))
       .orderBy(asc(equipment.code));
-    const people = await tx.select({ id: users.id, name: users.name }).from(users).where(eq(users.status, "active")).orderBy(asc(users.name));
+    const people = await tx.select({ id: users.id, name: users.name }).from(users).where(and(eq(users.status, "active"), ne(users.id, PONTE_USER_ID))).orderBy(asc(users.name));
     const settings = await loadSettings(tx);
     return {
       variants: variants.map((v) => (can(ctx, "orders.view_costs") ? v : { ...v, costPerLiterE4: null })),

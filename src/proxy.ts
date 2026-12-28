@@ -8,6 +8,9 @@ import { NextResponse, type NextRequest } from "next/server";
  */
 export async function proxy(request: NextRequest) {
   const method = request.method.toUpperCase();
+  // A ponte financeira é chamada por outros servidores (sem Origin) e se autentica por assinatura HMAC.
+  const ponte = request.nextUrl.pathname.startsWith("/api/ponte/");
+  if (ponte) return NextResponse.next();
   if (request.nextUrl.pathname.startsWith("/api/") && !["GET", "HEAD", "OPTIONS"].includes(method)) {
     const origin = request.headers.get("origin");
     const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");

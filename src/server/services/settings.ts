@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, ne } from "drizzle-orm";
 import { checkTaxId, cleanTaxId } from "@/domain/tax-id";
 import type { RegistryInfo } from "@/domain/registry";
 import { registryFromLookup } from "./cnpj";
@@ -166,7 +166,7 @@ export async function saveCategory(ctx: Ctx, input: unknown) {
 
 // ─── Perfis de acesso ───
 export async function listRoles(ctx: Ctx) {
-  return withUser(ctx.user.id, (tx) => tx.select().from(roles).orderBy(asc(roles.name)));
+  return withUser(ctx.user.id, (tx) => tx.select().from(roles).where(ne(roles.key, "ponte")).orderBy(asc(roles.name)));
 }
 
 export async function saveRole(ctx: Ctx, input: unknown) {

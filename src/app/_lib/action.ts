@@ -1,5 +1,8 @@
 import "server-only";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { enviarTudo } from "@/server/ponte/enviar";
+import { destinosAtivos } from "@/server/ponte/protocol";
 import { requireActionCtx } from "@/server/auth/current";
 import type { Ctx } from "@/server/context";
 import { toActionError, type ActionResult } from "@/server/errors";
@@ -13,6 +16,8 @@ export async function run<T>(fn: (ctx: Ctx) => Promise<T>, opts: { revalidate?: 
     const ctx = await requireActionCtx();
     const data = await fn(ctx);
     for (const p of opts.revalidate ?? []) revalidatePath(p, "layout");
+    // Ponte financeira: o que mudou vai para os outros sistemas logo depois da resposta.
+    if (destinosAtivos().length) after(() => enviarTudo().catch(() => undefined));
     return { ok: true, data, message: opts.message };
   } catch (err) {
     // redirect()/notFound() do Next precisam propagar.

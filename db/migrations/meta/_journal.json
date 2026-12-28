@@ -50,6 +50,13 @@
       "when": 1797200000000,
       "tag": "0006_sellers",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797300000000,
+      "tag": "0007_ponte",
+      "breakpoints": true
     }
   ]
 }

@@ -1,3 +1,4 @@
+import { PONTE_USER_ID } from "../ponte/ids";
 import { and, asc, eq, gte, inArray, isNull, lte, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { zonedToInstant } from "@/domain/dates";
@@ -318,7 +319,7 @@ export async function listDrivers(ctx: Ctx) {
     tx
       .select({ id: users.id, name: users.name, roleKey: sql<string>`(select key from app.roles r where r.id = ${q(users.roleId)})` })
       .from(users)
-      .where(eq(users.status, "active"))
+      .where(and(eq(users.status, "active"), ne(users.id, PONTE_USER_ID)))
       .orderBy(asc(users.name)),
   );
 }

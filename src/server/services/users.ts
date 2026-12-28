@@ -1,4 +1,5 @@
-import { asc, eq, sql } from "drizzle-orm";
+import { PONTE_USER_ID } from "../ponte/ids";
+import { and, asc, eq, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit";
 import { getAuthProvider } from "../auth/provider";
@@ -26,6 +27,7 @@ export async function listUsers(ctx: Ctx) {
       })
       .from(users)
       .innerJoin(roles, eq(roles.id, users.roleId))
+      .where(ne(users.id, PONTE_USER_ID))
       .orderBy(asc(users.name)),
   );
 }
@@ -37,7 +39,7 @@ export async function listActivePeople(ctx: Ctx, roleKeys?: string[]) {
       .select({ id: users.id, name: users.name, roleKey: roles.key })
       .from(users)
       .innerJoin(roles, eq(roles.id, users.roleId))
-      .where(eq(users.status, "active"))
+      .where(and(eq(users.status, "active"), ne(users.id, PONTE_USER_ID)))
       .orderBy(asc(users.name));
     return roleKeys ? rows.filter((r) => roleKeys.includes(r.roleKey)) : rows;
   });
