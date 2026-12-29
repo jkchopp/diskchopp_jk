@@ -348,7 +348,7 @@ describe("Boleto + PDF aberto pela logística", () => {
 });
 
 describe("PDF: acréscimos discriminados, código do boleto e local de entrega", () => {
-  it("lista cada acréscimo, preserva 000123 e destaca endereço diferente do cadastro", async () => {
+  it("lista cada acréscimo, preserva 000123 e usa só o endereço de entrega", async () => {
     const other = { street: "Avenida do Evento", number: "999", complement: "Salão 2", district: "Jardins", city: "São Paulo", state: "SP", zip: "01400-000" };
     const o = await saveOrder(admin, {
       customerId: seed.customers.restaurant,
@@ -377,7 +377,9 @@ describe("PDF: acréscimos discriminados, código do boleto e local de entrega",
     expect(pdf.text).toContain("Código do boleto 000123");
     expect(pdf.text).toContain("Salão de Festas Aurora");
     expect(pdf.text.match(/Avenida do Evento, 999/g)?.length).toBe(2);
-    expect(pdf.text).toContain("ENDEREÇO CADASTRAL");
+    // Com endereço de entrega, o endereço do cliente não sai no PDF.
+    expect(pdf.text).not.toContain("ENDEREÇO CADASTRAL");
+    expect(pdf.text).not.toContain("ENDEREÇO DO CLIENTE");
     expect(pdf.filename).toMatch(/^Orçamento ORC-/);
     await deleteDraft(admin, o.id);
   });

@@ -6,7 +6,7 @@ import { formatBRL, formatPerLiter } from "@/domain/money";
 import { formatTaxId } from "@/domain/tax-id";
 import { ORDER_STATUS_LABEL, type OrderStatus } from "@/domain/labels";
 import { boletoIdentification } from "@/domain/payments";
-import { addressText, customerDisplayName, hasAddress, orderCode, orderPdfFilename, sameAddress, type DocAddress, type PdfVia } from "@/domain/order-document";
+import { addressText, customerDisplayName, hasAddress, orderCode, orderPdfFilename, type DocAddress, type PdfVia } from "@/domain/order-document";
 import { canAny, type Ctx } from "../context";
 import { withUser } from "../db/client";
 import { customers, orderEquipment, orderItems, orderServices, orders, products, sellers, technicalServices, equipment as equipmentT } from "../db/schema";
@@ -223,9 +223,9 @@ export async function renderOrderPdf(ctx: Ctx, orderId: string, opts: OrderPdfOp
     y += 10;
   };
 
-  // ── 2. Dados do cliente (bloco aberto). Endereço cadastral só quando difere do local de entrega.
+  // ── 2. Dados do cliente (bloco aberto). Endereço do cliente só quando o pedido não tem endereço de entrega.
   const delivery: DocAddress | null = hasAddress(o.deliveryAddress as DocAddress) ? (o.deliveryAddress as DocAddress) : null;
-  const showRegistered = Boolean(registered && !sameAddress(registered, delivery));
+  const showRegistered = Boolean(registered && !delivery);
   const docDigits = (cust?.document ?? "").replace(/\D/g, "");
   const drawClient = () => {
     heading("Dados do cliente", 60);
@@ -248,7 +248,7 @@ export async function renderOrderPdf(ctx: Ctx, orderId: string, opts: OrderPdfOp
       y = txt(sellerName, M, y + 8, { font: FB, size: 8.5, width: W }) + 5;
     }
     if (showRegistered && registered) {
-      label("Endereço cadastral", M, y, W);
+      label("Endereço do cliente", M, y, W);
       y = txt(addressText(registered), M, y + 8, { size: 8, width: W }) + 5;
     }
     y += 4;
