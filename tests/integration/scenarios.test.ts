@@ -375,8 +375,9 @@ describe("PDF: acréscimos discriminados, código do boleto e local de entrega",
     expect(pdf.text).toMatch(/Gelo extra\n\+ R\$\s10,00/);
     expect(pdf.text).toContain("Taxa de entrega");
     expect(pdf.text).toContain("Código do boleto 000123");
-    expect(pdf.text).toContain("Salão de Festas Aurora");
-    expect(pdf.text.match(/Avenida do Evento, 999/g)?.length).toBe(2);
+    // Local do evento = endereço de entrega: só o endereço sai, sem um "local" à parte.
+    expect(pdf.text).not.toContain("Salão de Festas Aurora");
+    expect(pdf.text).toContain("Avenida do Evento, 999");
     // Com endereço de entrega, o endereço do cliente não sai no PDF.
     expect(pdf.text).not.toContain("ENDEREÇO CADASTRAL");
     expect(pdf.text).not.toContain("ENDEREÇO DO CLIENTE");

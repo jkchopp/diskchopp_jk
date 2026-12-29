@@ -367,6 +367,18 @@ export function totalsSummary(t: OrderTotals) {
 
 export type OrderTotalsSummary = ReturnType<typeof totalsSummary>;
 
+/**
+ * Local do evento = endereço de entrega (são a mesma coisa). O texto fica salvo
+ * para listas, busca e painel; pedidos antigos sem endereço mantêm o que tinham.
+ */
+function eventLocationOf(d: ParsedOrder): string {
+  const a = (d.deliveryAddress ?? {}) as Address;
+  const first = [a.street?.trim(), a.number?.trim()].filter(Boolean).join(", ");
+  const cityUf = [a.city?.trim(), a.state?.trim()].filter(Boolean).join("/");
+  const text = [first, a.district?.trim(), cityUf].filter(Boolean).join(" · ");
+  return text || d.eventLocation;
+}
+
 function headerValues(d: ParsedOrder) {
   return {
     customerId: d.customerId,
@@ -374,7 +386,7 @@ function headerValues(d: ParsedOrder) {
     eventDate: d.eventDate,
     eventStart: d.eventStart,
     eventEnd: d.eventEnd,
-    eventLocation: d.eventLocation,
+    eventLocation: eventLocationOf(d),
     deliveryAddress: d.deliveryAddress as Address,
     deliveryDate: d.deliveryDate,
     deliveryWindowStart: d.deliveryWindowStart,
@@ -533,7 +545,7 @@ export async function saveOrder(ctx: Ctx, input: unknown): Promise<{ id: string;
       await tx
         .update(orders)
         .set({
-          eventLocation: d.eventLocation,
+          eventLocation: eventLocationOf(d),
           deliveryAddress: d.deliveryAddress as Address,
           pickupDate: d.pickupDate,
           pickupTime: d.pickupTime,

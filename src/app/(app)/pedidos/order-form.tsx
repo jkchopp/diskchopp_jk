@@ -1001,14 +1001,10 @@ function MainTab({
           <Lbl>Término</Lbl>
           <input type="time" className={inputCls} value={o.eventEnd ?? ""} onChange={(e) => set("eventEnd", e.target.value || null)} />
         </div>
-        <div className="min-[400px]:col-span-2 sm:col-span-4">
-          <Lbl>Local do evento</Lbl>
-          <input className={inputCls} value={o.eventLocation ?? ""} onChange={(e) => set("eventLocation", e.target.value)} />
-        </div>
       </div>
 
       <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-3 rounded-2xl border border-stone-200 bg-white p-3 sm:grid-cols-6 dark:border-white/[0.06] dark:bg-stone-900">
-        <h3 className="min-[400px]:col-span-2 text-sm font-semibold sm:col-span-6">Endereço de entrega (fotografado no pedido)</h3>
+        <h3 className="min-[400px]:col-span-2 text-sm font-semibold sm:col-span-6">Endereço de entrega / local do evento</h3>
         <div className="min-[400px]:col-span-2 sm:col-span-3">
           <Lbl>Rua</Lbl>
           <input className={inputCls} value={a.street ?? ""} onChange={(e) => setA("street", e.target.value)} />
@@ -1510,7 +1506,7 @@ function EquipmentTab({
         </div>
       ))}
       {!locked ? (
-        <button type="button" className={btnCls("secondary")} onClick={() => set("equipment", [...eqs, { equipmentId: "", mode: "temporary", location: o.eventLocation ?? "" }])}>
+        <button type="button" className={btnCls("secondary")} onClick={() => set("equipment", [...eqs, { equipmentId: "", mode: "temporary", location: [o.deliveryAddress?.street, o.deliveryAddress?.number].filter(Boolean).join(", ") || o.eventLocation || "" }])}>
           + Adicionar equipamento
         </button>
       ) : null}

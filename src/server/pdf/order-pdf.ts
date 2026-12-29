@@ -265,19 +265,20 @@ export async function renderOrderPdf(ctx: Ctx, orderId: string, opts: OrderPdfOp
     facts.push(["Recolha prevista", o.pickupDate ? `${formatDateBR(o.pickupDate)}${o.pickupTime ? ` · ${hhmm(o.pickupTime)}` : ""}` : "Não se aplica"]);
     const contact = [o.onsiteContactName, o.onsiteContactPhone].filter(Boolean).join(" · ");
     facts.push(["Contato no local", contact || (cust?.phone ? `${cust.phone} (cliente)` : "—")]);
-    const place = (o.eventLocation ?? "").trim();
-    const addr = delivery ? addressText(delivery) : "Endereço de entrega a confirmar";
+    // Local do evento e endereço de entrega são a mesma coisa: um endereço só.
+    // Pedidos antigos sem endereço estruturado usam o texto do local, se houver.
+    const legacy = (o.eventLocation ?? "").trim();
+    const addr = delivery ? addressText(delivery) : legacy || "Endereço de entrega a confirmar";
     const inner = W - 14;
     const fw = inner / facts.length;
     const factsH = Math.max(...facts.map(([, v]) => hOf(v, fw - 8, 8, FB))) + 9;
-    const h = 9 + (place ? hOf(place, inner, 9, FB) + 2 : 0) + hOf(addr, inner, 11, FB) + 6 + factsH + 2;
+    const h = 9 + hOf(addr, inner, 11, FB) + 6 + factsH + 2;
     ensure(h + 14);
     const top = y;
     doc.rect(M, top, 2.5, h).fill(C.accent);
-    txt("LOCAL DE ENTREGA", M + 14, top, { font: FB, size: 7.3, color: C.accent, spacing: 0.5 });
+    txt(o.eventDate ? "LOCAL DE ENTREGA / EVENTO" : "LOCAL DE ENTREGA", M + 14, top, { font: FB, size: 7.3, color: C.accent, spacing: 0.5 });
     let ly = top + 10;
-    if (place) ly = txt(place, M + 14, ly, { font: FB, size: 9, width: inner }) + 1;
-    ly = txt(addr, M + 14, ly, { font: FB, size: 11, width: inner, color: delivery ? C.ink : C.accent }) + 5;
+    ly = txt(addr, M + 14, ly, { font: FB, size: 11, width: inner, color: delivery || legacy ? C.ink : C.accent }) + 5;
     facts.forEach(([k, v], i) => {
       const x = M + 14 + i * fw;
       label(k, x, ly, fw - 8);
