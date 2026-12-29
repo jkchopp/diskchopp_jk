@@ -176,9 +176,14 @@ export function parseModality(v: string): B44Modality | null {
 
 const yes = (v: string) => /^(sim|s|yes|true|verdadeiro|1)$/i.test(clean(v));
 
-/** Número sequencial do código "PED-202612-00525" → 525. */
+/**
+ * Número sequencial do código "PED-202612-00525" → 525. Códigos antigos sem o
+ * mês ("PED-996567") não têm número sequencial: o pedido recebe o próximo número
+ * do Disk Chopp (senão a numeração dos pedidos novos pularia para 996 mil).
+ */
 export function codeNumber(code: string): number | null {
-  const m = /(\d+)\s*$/.exec(clean(code));
+  const c = clean(code);
+  const m = /\d{6}\D+(\d{1,6})\s*$/.exec(c) ?? /(?:^|\D)(\d{1,5})\s*$/.exec(c);
   if (!m) return null;
   const n = Number(m[1]);
   return n > 0 && n < 2_000_000_000 ? n : null;

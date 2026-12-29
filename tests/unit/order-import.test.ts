@@ -24,6 +24,8 @@ describe("importação de pedidos: conversões", () => {
     expect(["Confirmado", "Entregue", "Recolhido", "Cancelado", "???"].map(parseStatus)).toEqual(["confirmed", "delivered", "picked_up", "cancelled", null]);
     expect(["PIX", "Boleto", "Dinheiro", "Cartão de Crédito", "Não informado"].map(parseMethod)).toEqual(["pix", "boleto", "cash", "credit", null]);
     expect(codeNumber("PED-202612-00525")).toBe(525);
+    expect(codeNumber("PED-996567")).toBeNull();
+    expect(codeNumber("PED-016327")).toBeNull();
   });
 });
 
