@@ -136,6 +136,21 @@ interface PlannedOrder {
  * cobrança e pagamentos já registrados; o estoque não é movimentado. O código de
  * origem fica em `external_ref` e torna a importação repetível sem duplicar.
  */
+function deliveryAddressFor(o: B44Order, fallback: Address | null): Address {
+  const a = o.deliveryAddress;
+  if (!a) return (fallback ?? {}) as Address;
+  const base = (fallback ?? {}) as Address;
+  // Mesma cidade sem CEP na planilha: aproveita o CEP só se a rua também for a do cadastro.
+  const sameStreet = base.street && a.street && base.street.trim().toLowerCase() === a.street.trim().toLowerCase();
+  return { street: a.street, number: a.number, complement: a.complement, district: a.district, city: a.city || (base.city ?? ""), state: a.state || (base.state ?? ""), zip: a.zip || (sameStreet ? (base.zip ?? "") : ""), lat: null, lng: null } as Address;
+}
+
+function eventLocationText(a: Address): string {
+  const first = [a.street?.trim(), a.number?.trim()].filter(Boolean).join(", ");
+  const cityUf = [a.city?.trim(), a.state?.trim()].filter(Boolean).join("/");
+  return [first, a.district?.trim(), cityUf].filter(Boolean).join(" · ");
+}
+
 export async function importOrders(ctx: Ctx, input: unknown): Promise<OrderImportResult> {
   requirePerm(ctx, "orders.create");
   requirePerm(ctx, "finance.payment_register");
@@ -454,7 +469,11 @@ export async function importOrders(ctx: Ctx, input: unknown): Promise<OrderImpor
           orderDate: o.orderDate,
           deliveryDate: o.deliveryDate,
           deliveryWindowStart: o.deliveryTime,
-          deliveryAddress: (cust.address ?? {}) as Address,
+          // Endereço de entrega da planilha; sem ele, o do cadastro do cliente.
+          deliveryAddress: deliveryAddressFor(o, cust.address as Address | null),
+          eventLocation: eventLocationText(deliveryAddressFor(o, cust.address as Address | null)),
+          pickupDate: o.pickupDate,
+          pickupTime: o.pickupTime,
           internalNotes: notes,
           deliveryFeeCents: p.deliveryFeeCents,
           additions: p.additions,

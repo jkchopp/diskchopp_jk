@@ -137,3 +137,15 @@ describe("CSV único de itens com dados do pedido", () => {
     ]);
   });
 });
+
+describe("endereço de entrega da planilha", () => {
+  it("separa rua, número, bairro, cidade e UF", async () => {
+    const { parseAddressText } = await import("@/domain/order-import");
+    expect(parseAddressText("Rua Bandeirantes 711, Centro — Birigui/SP")).toMatchObject({ street: "Rua Bandeirantes", number: "711", district: "Centro", city: "Birigui", state: "SP" });
+    expect(parseAddressText("NOVE DE JULHO 2510, NOVO JARDIM STABILE — BIRIGUI/SP")).toMatchObject({ street: "NOVE DE JULHO", number: "2510", district: "NOVO JARDIM STABILE", city: "BIRIGUI", state: "SP" });
+    expect(parseAddressText("Rua Tibiriçá 752")).toMatchObject({ street: "Rua Tibiriçá", number: "752", city: "" });
+    expect(parseAddressText("Rua X, 10 - Centro - Araçatuba/SP CEP 16010-000")).toMatchObject({ street: "Rua X", number: "10", district: "Centro", city: "Araçatuba", state: "SP", zip: "16010-000" });
+    expect(parseAddressText("Não informada")).toBeNull();
+    expect(parseAddressText("")).toBeNull();
+  });
+});

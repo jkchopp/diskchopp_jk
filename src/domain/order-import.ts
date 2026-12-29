@@ -31,6 +31,56 @@ export interface B44Order {
   boleto: { days: number | null; issueDate: string | null; dueDate: string | null; code: string } | null;
   scheduled: boolean;
   notes: string;
+  /** Endereço de entrega (= local do evento) informado na planilha; null = usar o do cadastro. */
+  deliveryAddress: ImportAddress | null;
+  pickupDate: string | null;
+  pickupTime: string | null;
+}
+
+export interface ImportAddress {
+  street: string;
+  number: string;
+  complement: string;
+  district: string;
+  city: string;
+  state: string;
+  zip: string;
+}
+
+/**
+ * "Rua Bandeirantes 711, Centro — Birigui/SP" → partes do endereço.
+ * Aceita também "Rua X, 711 - Bairro - Cidade/UF" e endereço só com a rua.
+ */
+export function parseAddressText(v: string): ImportAddress | null {
+  const t = clean(v);
+  if (!t || /^n[aã]o informad/i.test(t)) return null;
+  const out: ImportAddress = { street: "", number: "", complement: "", district: "", city: "", state: "", zip: "" };
+  let rest = t;
+  const zip = /\b(\d{5})-?(\d{3})\b/.exec(rest);
+  if (zip) {
+    out.zip = `${zip[1]}-${zip[2]}`;
+    rest = rest.replace(zip[0], "").replace(/\bCEP\b:?/i, "");
+  }
+  const parts = rest.split(/\s+[—–-]\s+/).map((x) => x.trim()).filter(Boolean);
+  const cityUf = parts.length > 1 ? /^(.+?)\s*[\/,-]\s*([A-Za-z]{2})$/.exec(parts[parts.length - 1]) : null;
+  if (cityUf) {
+    out.city = cityUf[1].trim();
+    out.state = cityUf[2].toUpperCase();
+    parts.pop();
+  }
+  const left = parts.join(", ").split(",").map((x) => x.trim()).filter(Boolean);
+  const first = left.shift() ?? "";
+  const num = /^(.*?\D)\s*,?\s*(\d+[A-Za-z]?|s\/?n)$/i.exec(first);
+  if (num) {
+    out.street = num[1].trim();
+    out.number = num[2];
+  } else {
+    out.street = first;
+    if (left[0] && /^(\d+[A-Za-z]?|s\/?n)$/i.test(left[0])) out.number = left.shift()!;
+  }
+  if (left.length) out.district = left.shift()!;
+  if (left.length) out.complement = left.join(", ");
+  return out.street || out.city ? out : null;
 }
 
 export interface B44Item {
@@ -214,6 +264,13 @@ function table(sheet: SheetInput | undefined, aliases: Record<string, string>): 
 }
 
 const ORDER_ALIASES: Record<string, string> = {
+  enderecodeentrega: "deliveryAddress",
+  enderecodoevento: "deliveryAddress",
+  localdeentrega: "deliveryAddress",
+  localdoevento: "deliveryAddress",
+  recolha: "pickup",
+  datadarecolha: "pickup",
+  recolhaprevista: "pickup",
   ndopedido: "code",
   numerodopedido: "code",
   pedido: "code",
@@ -380,6 +437,12 @@ export function parseBase44Workbook(sheets: SheetInput[]): Base44Workbook {
       boleto: bCode || bDue || bIssue ? { days: bDays === null ? null : Math.round(bDays), issueDate: bIssue, dueDate: bDue, code: bCode } : null,
       scheduled: yes(get("scheduled")),
       notes: get("notes"),
+      deliveryAddress: parseAddressText(get("deliveryAddress")),
+      pickupDate: parseDateTime(get("pickup"))?.date ?? null,
+      pickupTime: (() => {
+        const t = parseDateTime(get("pickup"))?.time;
+        return t && t !== "00:00" ? t : null;
+      })(),
     });
   }
 
