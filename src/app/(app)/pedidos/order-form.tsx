@@ -15,6 +15,7 @@ import { CnpjLookup, RegistryDiffPanel, RegistrySummary, StateRegistrationPicker
 import { fillEmptyFields } from "@/domain/registry";
 import { checkTaxId, cleanTaxId, formatTaxId } from "@/domain/tax-id";
 import { updateCustomerRegistryAction } from "@/app/_lib/cnpj-actions";
+import { useCepLookup } from "@/components/cep-field";
 import {
   availabilityAction,
   customerSearchAction,
@@ -934,6 +935,23 @@ function MainTab({
 }) {
   const a = o.deliveryAddress ?? {};
   const setA = (k: keyof Address, v: string | number | null) => set("deliveryAddress", { ...a, [k]: v });
+  const latestA = useRef(a);
+  useEffect(() => {
+    latestA.current = o.deliveryAddress ?? {};
+  }, [o.deliveryAddress]);
+  const cep = useCepLookup((r) => {
+    const cur = latestA.current;
+    set("deliveryAddress", {
+      ...cur,
+      zip: r.zip,
+      street: r.street || cur.street,
+      district: r.district || cur.district,
+      city: r.city || cur.city,
+      state: r.state || cur.state,
+      lat: cur.lat ?? r.lat,
+      lng: cur.lng ?? r.lng,
+    });
+  });
   const pick = (c: Customer) => {
     setCustomer(c);
     set("customerId", c.id);
@@ -1017,7 +1035,17 @@ function MainTab({
         </div>
         <div>
           <Lbl>CEP</Lbl>
-          <input className={inputCls} value={a.zip ?? ""} onChange={(e) => setA("zip", e.target.value)} />
+          <input
+            className={inputCls}
+            inputMode="numeric"
+            autoComplete="postal-code"
+            value={a.zip ?? ""}
+            onChange={(e) => {
+              setA("zip", e.target.value);
+              cep.check(e.target.value);
+            }}
+          />
+          <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">{cep.hint}</p>
         </div>
         <div>
           <Lbl>Latitude</Lbl>

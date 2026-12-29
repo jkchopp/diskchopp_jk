@@ -10,6 +10,7 @@ import { VERIFICATION_LABEL, type RegistryField, type RegistryInfo } from "@/dom
 import { formatTaxId, taxIdKind } from "@/domain/tax-id";
 import { FUNNEL_STAGES, PARTNERSHIP_STAGES } from "@/domain/labels";
 import { WEEKDAYS_PT } from "@/domain/dates";
+import { CepField } from "@/components/cep-field";
 import { ActionForm, SelectField, SubmitButton, TextArea, TextField } from "@/components/forms";
 import { saveCustomerAction } from "./actions";
 
@@ -43,14 +44,14 @@ export function CustomerForm({ c, people, sellers = [], cnpjPerms }: { c: C | nu
       </fieldset>
       <fieldset className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-3 sm:grid-cols-6">
         <legend className="mb-2 text-sm font-semibold">Endereço</legend>
+        <CepField defaultValue={String(a.zip ?? "")} className="min-[400px]:col-span-2 sm:col-span-2" />
         <TextField label="Rua" name="street" defaultValue={String(a.street ?? "")} className="min-[400px]:col-span-2 sm:col-span-3" />
         <TextField label="Número" name="number" defaultValue={String(a.number ?? "")} />
         <TextField label="Complemento" name="complement" defaultValue={String(a.complement ?? "")} className="min-[400px]:col-span-2" />
         <TextField label="Bairro" name="district" defaultValue={String(a.district ?? "")} className="min-[400px]:col-span-2" />
         <TextField label="Cidade" name="city" defaultValue={String(a.city ?? "")} className="min-[400px]:col-span-2" />
         <TextField label="UF" name="state" maxLength={2} defaultValue={String(a.state ?? "")} />
-        <TextField label="CEP" name="zip" defaultValue={String(a.zip ?? "")} />
-        <TextField label="Latitude" name="lat" inputMode="decimal" defaultValue={a.lat === null || a.lat === undefined ? "" : String(a.lat)} hint="Sem geocodificador: informe ou deixe em branco" />
+        <TextField label="Latitude" name="lat" inputMode="decimal" defaultValue={a.lat === null || a.lat === undefined ? "" : String(a.lat)} hint="Vem aproximada pelo CEP; pode ajustar" />
         <TextField label="Longitude" name="lng" inputMode="decimal" defaultValue={a.lng === null || a.lng === undefined ? "" : String(a.lng)} />
       </fieldset>
       <fieldset className="grid grid-cols-1 gap-3 sm:grid-cols-3">

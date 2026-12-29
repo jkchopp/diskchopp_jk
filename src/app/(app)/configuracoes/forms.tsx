@@ -1,5 +1,6 @@
 "use client";
 
+import { CepField } from "@/components/cep-field";
 import { useRef, useState } from "react";
 import { CnpjLookup, RegistryDiffPanel, RegistrySummary, StateRegistrationPicker, TaxIdInput, type CnpjPermissions, type LookupResult } from "@/components/cnpj-lookup";
 import { useFieldError } from "@/components/forms";
@@ -81,7 +82,7 @@ export function SettingsForm({ s, editable, cnpj }: { s: SettingsView; editable:
             <TextField label="Endereço" name="address" defaultValue={s.address} className="sm:col-span-2" />
             <TextField label="Cidade" name="city" defaultValue={s.city} />
             <TextField label="UF" name="state" defaultValue={s.state} maxLength={2} />
-            <TextField label="CEP" name="zip" defaultValue={s.zip} />
+            <CepField defaultValue={s.zip} fields={{ city: "city", state: "state" }} />
             <TextField label="Telefone" name="phone" defaultValue={s.phone} />
             <TextField label="E-mail" name="email" type="email" defaultValue={s.email} />
             <TextField label="Site" name="website" defaultValue={s.website} />
