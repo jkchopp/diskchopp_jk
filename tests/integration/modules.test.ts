@@ -177,3 +177,22 @@ describe("Cliente: endereço e responsável", () => {
     await expect(saveCustomer(admin, { kind: "event", personType: "pj", name: "Empresa CPF errado", responsible: { ...responsible, document: "111.111.111-12" } })).rejects.toBeInstanceOf(ValidationError);
   });
 });
+
+describe("Lista de pedidos: marcar pago / em aberto", () => {
+  it("marca o saldo como pago e depois volta para em aberto", async () => {
+    const { markOrderOpen, markOrderPaid, orderPayments } = await import("@/server/services/payments");
+    const { listOrders } = await import("@/server/services/orders");
+    const res = await listOrders(admin, { pageSize: 100 } as never);
+    const o = res.rows.find((r) => r.status !== "draft" && r.status !== "cancelled" && (r.chargedCents ?? 0) > (r.paidCents ?? 0));
+    expect(o).toBeTruthy();
+    await markOrderPaid(admin, { orderId: o!.id, idempotencyKey: "marcar-pago-teste-1" });
+    await markOrderPaid(admin, { orderId: o!.id, idempotencyKey: "marcar-pago-teste-1" });
+    let fin = await orderPayments(admin, o!.id);
+    expect(fin.openCents).toBe(0);
+    expect(fin.status).toBe("paid");
+    await markOrderOpen(admin, { orderId: o!.id });
+    fin = await orderPayments(admin, o!.id);
+    expect(fin.paidCents).toBe(0);
+    expect(fin.status).not.toBe("paid");
+  });
+});

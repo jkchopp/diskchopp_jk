@@ -205,3 +205,48 @@ export async function defaultAccountFor(ctx: Ctx, method: string) {
     return a?.id ?? null;
   });
 }
+
+const METHODS = ["pix", "cash", "debit", "credit", "boleto", "transfer"] as const;
+
+/**
+ * Atalho da lista de pedidos: "Marcar pago" registra um recebimento do saldo em
+ * aberto, hoje, na forma de pagamento prevista no pedido e na conta padrão dela.
+ */
+export async function markOrderPaid(ctx: Ctx, input: unknown) {
+  requirePerm(ctx, "finance.payment_register");
+  const d = parseInput(z.object({ orderId: z.string().uuid(), idempotencyKey: z.string().min(8) }), input);
+  return withUser(ctx.user.id, async (tx) => {
+    const [o] = await tx.select({ status: orders.status, plan: orders.paymentPlan }).from(orders).where(eq(orders.id, d.orderId));
+    if (!o) throw new NotFoundError("Pedido não encontrado");
+    if (o.status === "draft" || o.status === "cancelled") throw new ConflictError("Só pedidos confirmados podem ser marcados como pagos.");
+    const fin = await orderFinance(tx, d.orderId);
+    if (fin.openCents <= 0) return { paymentId: null, already: true };
+    const first = ((o.plan ?? []) as { method?: string; installments?: number }[])[0];
+    const method = (METHODS as readonly string[]).includes(first?.method ?? "") ? (first!.method as (typeof METHODS)[number]) : "pix";
+    const [def] = await tx.select({ id: financialAccounts.id }).from(financialAccounts).where(and(eq(financialAccounts.active, true), sql`${method} = any(${financialAccounts.isDefaultFor})`));
+    const [any] = def ? [def] : await tx.select({ id: financialAccounts.id }).from(financialAccounts).where(eq(financialAccounts.active, true)).orderBy(financialAccounts.name).limit(1);
+    if (!any) throw new ValidationError("Cadastre uma conta em Finanças antes de marcar pedidos como pagos.");
+    const p = parseInput(paymentSchema, {
+      orderId: d.orderId,
+      amountCents: fin.openCents,
+      method,
+      accountId: any.id,
+      receivedOn: todayISO(),
+      reference: "Marcado como pago na lista de pedidos",
+      installments: method === "credit" ? (first?.installments ?? 1) : 1,
+      idempotencyKey: d.idempotencyKey,
+    });
+    return registerPaymentTx(tx, ctx, p);
+  });
+}
+
+/** "Marcar em aberto": estorna os recebimentos válidos do pedido (ficam no histórico). */
+export async function markOrderOpen(ctx: Ctx, input: unknown) {
+  requirePerm(ctx, "finance.payment_reverse");
+  const d = parseInput(z.object({ orderId: z.string().uuid() }), input);
+  const list = await withUser(ctx.user.id, (tx) =>
+    tx.select({ id: payments.id }).from(payments).where(and(eq(payments.orderId, d.orderId), eq(payments.status, "valid"))),
+  );
+  for (const p of list) await reversePayment(ctx, { paymentId: p.id, reason: "Pedido marcado como em aberto na lista de pedidos" });
+  return { reversed: list.length };
+}

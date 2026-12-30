@@ -7,6 +7,8 @@ import { Alert, FilterBar, FilterField, inputCls, LinkButton, Money, PageHeader,
 import { requirePageCtx } from "@/server/auth/current";
 import { can } from "@/server/context";
 import { listOrders } from "@/server/services/orders";
+import { ConfirmAction } from "@/components/forms";
+import { markOrderOpenAction, markOrderPaidAction } from "./actions";
 
 export const metadata: Metadata = { title: "Pedidos" };
 
@@ -27,6 +29,8 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     page: Number(sp.page) || 1,
   });
   const full = can(ctx, "orders.view");
+  const canPay = can(ctx, "finance.payment_register");
+  const canReopen = can(ctx, "finance.payment_reverse");
   return (
     <>
       <PageHeader
@@ -133,7 +137,37 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
               </Td>
               {full ? (
                 <>
-                  <Td>{o.status === "draft" || o.status === "cancelled" ? "—" : <StatusBadge labels={PAYMENT_STATUS_LABEL} tones={PAYMENT_STATUS_TONE} value={pay} />}</Td>
+                  <Td>
+                    {o.status === "draft" || o.status === "cancelled" ? (
+                      "—"
+                    ) : (
+                      <div className="flex flex-col items-start gap-1.5">
+                        <StatusBadge labels={PAYMENT_STATUS_LABEL} tones={PAYMENT_STATUS_TONE} value={pay} />
+                        {pay !== "paid" && canPay ? (
+                          <ConfirmAction
+                            action={markOrderPaidAction}
+                            hidden={{ orderId: o.id }}
+                            variant="secondary"
+                            label="Marcar pago"
+                            title={`Marcar o pedido #${o.number} como pago?`}
+                            description="Registra hoje o recebimento do saldo em aberto, na forma de pagamento do pedido. Entra no caixa e no financeiro."
+                            confirmLabel="Marcar pago"
+                          />
+                        ) : null}
+                        {(o.paidCents ?? 0) > 0 && canReopen ? (
+                          <ConfirmAction
+                            action={markOrderOpenAction}
+                            hidden={{ orderId: o.id }}
+                            variant="secondary"
+                            label="Marcar em aberto"
+                            title={`Voltar o pedido #${o.number} para em aberto?`}
+                            description="Estorna os recebimentos registrados neste pedido. Eles ficam no histórico como estornados e saem do caixa."
+                            confirmLabel="Marcar em aberto"
+                          />
+                        ) : null}
+                      </div>
+                    )}
+                  </Td>
                   <Td num>
                     <Money cents={o.chargedCents || o.dueTotalCents} />
                   </Td>

@@ -22,7 +22,7 @@ import {
   saveOrder,
   simulateAvailability,
 } from "@/server/services/orders";
-import { registerPayment, reversePayment, settleCardReceivable } from "@/server/services/payments";
+import { markOrderOpen, markOrderPaid, registerPayment, reversePayment, settleCardReceivable } from "@/server/services/payments";
 import { registerConsignmentEvent } from "@/server/services/consignment";
 import { fd, run } from "../../_lib/action";
 
@@ -145,6 +145,14 @@ export async function registerPaymentAction(_: Prev, form: FormData) {
     },
     { revalidate: R, message: "Recebimento registrado." },
   );
+}
+
+export async function markOrderPaidAction(_: Prev, form: FormData) {
+  return run((ctx) => markOrderPaid(ctx, { orderId: orderId(form), idempotencyKey: fd(form).str("idempotencyKey") }), { revalidate: R, message: "Pedido marcado como pago." });
+}
+
+export async function markOrderOpenAction(_: Prev, form: FormData) {
+  return run((ctx) => markOrderOpen(ctx, { orderId: orderId(form) }), { revalidate: R, message: "Pedido marcado como em aberto." });
 }
 
 export async function reversePaymentAction(_: Prev, form: FormData) {
