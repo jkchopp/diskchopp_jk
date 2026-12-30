@@ -18,7 +18,7 @@ import { auditTrail } from "@/server/services/metrics";
 import { getOrder } from "@/server/services/orders";
 import { orderPayments } from "@/server/services/payments";
 import { orderPonteBoletos } from "@/server/ponte/boletos";
-import { NOME_PARCEIRO, isParceiro } from "@/server/ponte/protocol";
+import { NOME_PARCEIRO, isParceiro, ponteLigada } from "@/server/ponte/protocol";
 import { listAccounts } from "@/server/services/settings";
 import type { OrderTotalsSummary } from "@/server/services/orders";
 import { closeOrderAction, confirmOrderAction, deleteDraftAction, deleteOrderAction, deliverOrderAction, dispatchOrderAction, recalcOrderAction, reversePaymentAction } from "../actions";
@@ -40,7 +40,8 @@ async function loadExtras(ctx: Ctx, id: string, full: boolean) {
     orderPayments(ctx, id),
     can(ctx, "finance.payment_register") ? listAccounts(ctx) : Promise.resolve([]),
     can(ctx, "audit.view") ? auditTrail(ctx, { entityId: id }) : Promise.resolve(null),
-    orderPonteBoletos(ctx, id).catch(() => []),
+    // Ponte financeira desligada: não busca nem mostra boletos de outros sistemas.
+    ponteLigada() ? orderPonteBoletos(ctx, id).catch(() => []) : Promise.resolve([]),
   ]);
   return { pays, accounts, history, boletos };
 }

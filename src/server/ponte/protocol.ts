@@ -28,7 +28,13 @@ export function parceiroConfig(p: Parceiro): { url: string | null; segredo: stri
 }
 
 /** Parceiros para quem enviamos (endereço + segredo configurados). */
+/** Ponte financeira desligada por padrão: só funciona com PONTE_LIGADA=true no servidor. */
+export function ponteLigada(): boolean {
+  return process.env.PONTE_LIGADA === "true";
+}
+
 export function destinosAtivos(): Parceiro[] {
+  if (!ponteLigada()) return [];
   return PARCEIROS.filter((p) => {
     const c = parceiroConfig(p);
     return !!c.url && !!c.segredo;
@@ -36,6 +42,7 @@ export function destinosAtivos(): Parceiro[] {
 }
 
 export function pontaAtiva(): boolean {
+  if (!ponteLigada()) return false;
   return PARCEIROS.some((p) => !!parceiroConfig(p).segredo);
 }
 
@@ -58,6 +65,7 @@ export type Verificacao = { ok: true; origem: Parceiro } | { ok: false; status: 
 /** Confere origem, horário e assinatura. Resposta genérica para não ajudar quem tenta adivinhar. */
 export function verificar(h: { origem: string | null; timestamp: string | null; assinatura: string | null }, corpo: string, agora = Date.now()): Verificacao {
   const negado = { ok: false as const, status: 401, erro: "Assinatura inválida." };
+  if (!ponteLigada()) return { ok: false as const, status: 404, erro: "Não encontrado." };
   if (!h.origem || !isParceiro(h.origem) || !h.timestamp || !h.assinatura) return negado;
   const { segredo } = parceiroConfig(h.origem);
   if (!segredo) return negado;

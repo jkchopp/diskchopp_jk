@@ -5,6 +5,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eq, sql } from "drizzle-orm";
+import pg from "pg";
 import { getPool, withSystem } from "@/server/db/client";
 import { ponteDestino } from "@/server/db/schema";
 import { resetDatabase, seedBase, type SeedResult } from "@/server/seed";
@@ -51,11 +52,17 @@ const todos = () => recebidos.flatMap((r) => r.eventos);
 const ev = (id: string, tipo: string, dados: unknown) => ({ id, tipo, origem: "jkgestao", ocorrido_em: new Date().toISOString(), dados });
 
 beforeAll(async () => {
+  process.env.PONTE_LIGADA = "true";
   process.env.PONTE_URL_JKGESTAO = "https://gestao.teste.invalid";
   process.env.PONTE_SEGREDO_JKGESTAO = SEGREDO;
   const url = process.env.MIGRATION_DATABASE_URL!;
   expect(url).toContain("diskchopp_test");
   await resetDatabase(url);
+  // A ponte vem desligada; nestes testes ela é ligada de propósito.
+  const dono = new pg.Client({ connectionString: url });
+  await dono.connect();
+  await dono.query("UPDATE app.ponte_chave SET ligada = true");
+  await dono.end();
   seed = await seedBase(url);
   await seedDemoOrders(seed);
   admin = await ctxFor(seed.users.admin);
@@ -66,6 +73,7 @@ afterAll(async () => {
   vi.unstubAllGlobals();
   delete process.env.PONTE_URL_JKGESTAO;
   delete process.env.PONTE_SEGREDO_JKGESTAO;
+  delete process.env.PONTE_LIGADA;
   await getPool().end();
 });
 
