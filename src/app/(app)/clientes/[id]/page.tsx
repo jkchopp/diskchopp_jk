@@ -48,6 +48,11 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   const today = todayISO();
   const stage = c.kind === "fixed" ? PARTNERSHIP_STAGES.find((s) => s.key === c.partnershipStage)?.label : FUNNEL_STAGES.find((s) => s.key === c.funnelStage)?.label;
   const addr = c.address as { street?: string; number?: string; complement?: string; district?: string; city?: string; state?: string; zip?: string; lat?: number | null } | null;
+  const resp = (c.responsible ?? {}) as { name?: string; document?: string; phone?: string; email?: string; address?: { street?: string; number?: string; complement?: string; district?: string; city?: string; state?: string; zip?: string } };
+  const isPj = c.document ? c.document.length !== 11 : !!resp.name;
+  const ra = resp.address ?? {};
+  const fmtAddr = (x: { street?: string; number?: string; complement?: string; district?: string; city?: string; state?: string; zip?: string }) =>
+    x.street ? `${x.street}, ${x.number || "s/n"}${x.complement ? ` — ${x.complement}` : ""} · ${x.district ?? ""} · ${x.city ?? ""}/${x.state ?? ""}${x.zip ? ` · CEP ${x.zip}` : ""}` : "";
   const contacts = (c.contacts as { name: string; role?: string; phone?: string }[] | null) ?? [];
   // Litragens salvas juntas (mesmo produto, tipo, preço e gravação) aparecem numa linha só.
   const agrupar = (lista: typeof d.prices) => {
@@ -122,7 +127,14 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               ["Telefone", c.phone],
               ["Vendedor (indicação)", d.seller ? `${d.seller.name}${d.seller.active ? "" : " (inativo)"}` : null],
               ["E-mail", c.email],
-              ["Endereço de entrega", addr?.street ? `${addr.street}, ${addr.number ?? "s/n"}${addr.complement ? ` — ${addr.complement}` : ""} · ${addr.district ?? ""} · ${addr.city ?? ""}/${addr.state ?? ""}` : <Badge tone="amber">Endereço pendente</Badge>],
+              [isPj ? "Endereço da empresa" : "Endereço de residência", addr?.street ? `${addr.street}, ${addr.number ?? "s/n"}${addr.complement ? ` — ${addr.complement}` : ""} · ${addr.district ?? ""} · ${addr.city ?? ""}/${addr.state ?? ""}` : <Badge tone="amber">Endereço pendente</Badge>],
+              ...(isPj
+                ? ([
+                    ["Responsável", resp.name ? `${resp.name}${resp.document ? ` · CPF ${formatTaxId(resp.document)}` : ""}` : <Badge tone="amber">Responsável pendente</Badge>],
+                    ["Contato do responsável", [resp.phone, resp.email].filter(Boolean).join(" · ")],
+                    ["Endereço do responsável", fmtAddr(ra)],
+                  ] as [string, React.ReactNode][])
+                : []),
               ["Contatos", contacts.map((k) => `${k.name}${k.role ? ` (${k.role})` : ""}${k.phone ? ` ${k.phone}` : ""}`).join("; ")],
               ["Atendimento", c.serviceHours],
               ["Dias de rota", ((c.routeDays as number[] | null) ?? []).map((n) => WEEKDAY_SHORT[n]).join(", ")],

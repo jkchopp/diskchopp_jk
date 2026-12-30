@@ -217,6 +217,14 @@ export const sellers = app.table("sellers", {
   updatedAt: updatedAt(),
 });
 
+export type CustomerResponsible = {
+  name?: string;
+  document?: string;
+  phone?: string;
+  email?: string;
+  address?: { street?: string; number?: string; complement?: string; district?: string; city?: string; state?: string; zip?: string };
+};
+
 export const customers = app.table(
   "customers",
   {
@@ -231,6 +239,8 @@ export const customers = app.table(
     /** Endereço cadastral (Receita/CNPJá). O endereço operacional/entrega fica em `address`. */
     registeredAddress: jsonb("registered_address").$type<Address>().notNull().default({}),
     registry: jsonb("registry").$type<RegistryInfo>(),
+    /** Pessoa jurídica: responsável pela empresa (nome, CPF, contato e endereço residencial). */
+    responsible: jsonb("responsible").$type<CustomerResponsible>().notNull().default({}),
     contacts: jsonb("contacts").$type<{ name: string; role?: string; phone?: string }[]>().notNull().default([]),
     serviceHours: text("service_hours").notNull().default(""),
     routeDays: integer("route_days").array().notNull().default(sql`'{}'::int[]`),

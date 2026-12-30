@@ -54,6 +54,16 @@ export const customerSchema = z.object({
   email: z.union([z.literal(""), z.string().trim().email("E-mail inválido")]).default(""),
   address: addressSchema.default({ street: "", number: "", complement: "", district: "", city: "", state: "", zip: "" }),
   contacts: z.array(z.object({ name: zText(100), role: zText(60).optional(), phone: zText(20).optional() })).default([]),
+  /** Só para pessoa jurídica: responsável pela empresa e o endereço dele. */
+  responsible: z
+    .object({
+      name: zText(160).default(""),
+      document: zText(24).default(""),
+      phone: zText(20).default(""),
+      email: z.union([z.literal(""), z.string().trim().email("E-mail do responsável inválido")]).default(""),
+      address: addressSchema.omit({ lat: true, lng: true }).default({ street: "", number: "", complement: "", district: "", city: "", state: "", zip: "" }),
+    })
+    .optional(),
   serviceHours: zText(200).default(""),
   routeDays: z.array(z.number().int().min(0).max(6)).default([]),
   paymentTerms: zText(200).default(""),
@@ -169,8 +179,17 @@ export async function saveCustomer(ctx: Ctx, input: unknown, opts: { quick?: boo
   const d = parseInput(customerSchema, input);
   const { registryLookupId, applyRegisteredAddress, stateRegistration, personType, ...rest } = d;
   const document = cleanTaxId(d.document);
+  const isPf = personType === "pf" || (!personType && document.length === 11);
+  const resp = rest.responsible;
+  const respDoc = resp ? cleanTaxId(resp.document) : "";
+  if (resp && !isPf && respDoc) {
+    const rc = checkTaxId(respDoc, "cpf");
+    if (!rc.ok) throw new ValidationError(rc.message, { respDocument: rc.message });
+  }
   const values = {
     ...rest,
+    // Pessoa física não tem responsável: o endereço é o da residência.
+    ...(resp === undefined ? {} : { responsible: isPf ? {} : { ...resp, document: respDoc, phone: digits(resp.phone) } }),
     id: undefined,
     document,
     phone: digits(d.phone),

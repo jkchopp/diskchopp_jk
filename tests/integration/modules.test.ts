@@ -162,3 +162,18 @@ describe("Guardas de permissão e privacidade", () => {
     await expect(setUserStatus(admin, admin.user.id, false, "teste")).rejects.toBeInstanceOf(ValidationError);
   });
 });
+
+describe("Cliente: endereço e responsável", () => {
+  const vazio = { street: "", number: "", complement: "", district: "", city: "", state: "", zip: "" };
+  it("empresa guarda o responsável e o endereço dele; pessoa física não tem responsável", async () => {
+    const responsible = { name: "Fulano Responsável", document: "529.982.247-25", phone: "(18) 99999-0000", email: "", address: { ...vazio, street: "Rua do Sócio", number: "10", city: "Araçatuba", state: "SP" } };
+    const id = (await saveCustomer(admin, { kind: "event", personType: "pj", name: "Empresa Teste Responsável", responsible })) as string;
+    const pj = (await getCustomer360(admin, id))!.customer;
+    expect(pj.responsible).toMatchObject({ name: "Fulano Responsável", document: "52998224725", phone: "18999990000", address: { street: "Rua do Sócio", number: "10" } });
+
+    await saveCustomer(admin, { id, kind: "event", personType: "pf", name: "Empresa Teste Responsável", responsible });
+    expect((await getCustomer360(admin, id))!.customer.responsible).toEqual({});
+
+    await expect(saveCustomer(admin, { kind: "event", personType: "pj", name: "Empresa CPF errado", responsible: { ...responsible, document: "111.111.111-12" } })).rejects.toBeInstanceOf(ValidationError);
+  });
+});

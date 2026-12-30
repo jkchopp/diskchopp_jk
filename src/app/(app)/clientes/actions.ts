@@ -36,6 +36,23 @@ function customerFromForm(form: FormData) {
       lng: f.str("lng") ? Number(f.str("lng").replace(",", ".")) : null,
     },
     contacts: contactName ? [{ name: contactName, role: f.str("contactRole"), phone: f.str("contactPhone") }] : [],
+    responsible: form.has("respShown")
+      ? {
+          name: f.str("respName"),
+          document: f.str("respDocument"),
+          phone: f.str("respPhone"),
+          email: f.str("respEmail"),
+          address: {
+            street: f.str("respStreet"),
+            number: f.str("respNumber"),
+            complement: f.str("respComplement"),
+            district: f.str("respDistrict"),
+            city: f.str("respCity"),
+            state: f.str("respState").toUpperCase(),
+            zip: f.str("respZip"),
+          },
+        }
+      : undefined,
     serviceHours: f.str("serviceHours"),
     routeDays: f.all("routeDays").map(Number),
     paymentTerms: f.str("paymentTerms"),

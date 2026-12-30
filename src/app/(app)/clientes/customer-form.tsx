@@ -14,10 +14,21 @@ import { CepField } from "@/components/cep-field";
 import { ActionForm, SelectField, SubmitButton, TextArea, TextField } from "@/components/forms";
 import { saveCustomerAction } from "./actions";
 
-type C = Record<string, unknown> & { address?: Record<string, unknown>; contacts?: { name?: string; role?: string; phone?: string }[]; routeDays?: number[] };
+type Resp = { name?: string; document?: string; phone?: string; email?: string; address?: Record<string, string | undefined> };
+type C = Record<string, unknown> & { address?: Record<string, unknown>; contacts?: { name?: string; role?: string; phone?: string }[]; routeDays?: number[]; responsible?: Resp | null };
+
+function initialPersonType(c: C | null, kind: string): "pf" | "pj" {
+  const doc = String(c?.document ?? "");
+  const k = taxIdKind(doc);
+  return k === "cpf" ? "pf" : doc || kind === "fixed" ? "pj" : "pf";
+}
 
 export function CustomerForm({ c, people, sellers = [], cnpjPerms }: { c: C | null; people: { id: string; name: string }[]; sellers?: { id: string; name: string }[]; cnpjPerms: CnpjPermissions }) {
   const [kind, setKind] = useState(String(c?.kind ?? "fixed"));
+  const [personType, setPersonType] = useState<"pf" | "pj">(() => initialPersonType(c, String(c?.kind ?? "fixed")));
+  const isPj = personType === "pj";
+  const r = (c?.responsible ?? {}) as Resp;
+  const ra = r.address ?? {};
   const a = (c?.address ?? {}) as Record<string, string | number | null>;
   const contact = c?.contacts?.[0] ?? {};
   const s = (k: string) => (c?.[k] as string | null | undefined) ?? "";
@@ -29,7 +40,7 @@ export function CustomerForm({ c, people, sellers = [], cnpjPerms }: { c: C | nu
         <SelectField label="Tipo" name="kind" value={kind} onChange={(e) => setKind(e.target.value)} options={[{ value: "fixed", label: "Ponto fixo" }, { value: "event", label: "Eventual" }]} />
         <TextField label="Nome / fantasia" name="name" defaultValue={s("name")} required className="sm:col-span-2" />
         <TextField label="Razão social" name="legalName" defaultValue={s("legalName")} className="sm:col-span-2" />
-        <DocumentSection c={c} kind={kind} cnpjPerms={cnpjPerms} />
+        <DocumentSection c={c} personType={personType} setPersonType={setPersonType} cnpjPerms={cnpjPerms} />
         <TextField label="Telefone" name="phone" inputMode="tel" defaultValue={s("phone")} />
         <TextField label="E-mail" name="email" type="email" defaultValue={s("email")} />
         <SelectField label="Responsável comercial" name="salesOwnerId" defaultValue={s("salesOwnerId")} placeholder="—" options={people.map((p) => ({ value: p.id, label: p.name }))} />
@@ -43,7 +54,7 @@ export function CustomerForm({ c, people, sellers = [], cnpjPerms }: { c: C | nu
         />
       </fieldset>
       <fieldset className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-3 sm:grid-cols-6">
-        <legend className="mb-2 text-sm font-semibold">Endereço</legend>
+        <legend className="mb-2 text-sm font-semibold">{isPj ? "Endereço da empresa" : "Endereço de residência"}</legend>
         <CepField defaultValue={String(a.zip ?? "")} className="min-[400px]:col-span-2 sm:col-span-2" />
         <TextField label="Rua" name="street" defaultValue={String(a.street ?? "")} className="min-[400px]:col-span-2 sm:col-span-3" />
         <TextField label="Número" name="number" defaultValue={String(a.number ?? "")} />
@@ -54,6 +65,33 @@ export function CustomerForm({ c, people, sellers = [], cnpjPerms }: { c: C | nu
         <TextField label="Latitude" name="lat" inputMode="decimal" defaultValue={a.lat === null || a.lat === undefined ? "" : String(a.lat)} hint="Vem aproximada pelo CEP; pode ajustar" />
         <TextField label="Longitude" name="lng" inputMode="decimal" defaultValue={a.lng === null || a.lng === undefined ? "" : String(a.lng)} />
       </fieldset>
+      <input type="hidden" name="respShown" value="1" />
+      {isPj ? (
+        <>
+          <fieldset className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <legend className="mb-2 text-sm font-semibold">Responsável pela empresa</legend>
+            <TextField label="Nome do responsável" name="respName" defaultValue={r.name ?? ""} className="sm:col-span-2" />
+            <TextField label="CPF do responsável" name="respDocument" inputMode="numeric" defaultValue={r.document ? formatTaxId(r.document) : ""} />
+            <TextField label="Telefone do responsável" name="respPhone" inputMode="tel" defaultValue={r.phone ?? ""} />
+            <TextField label="E-mail do responsável" name="respEmail" type="email" defaultValue={r.email ?? ""} className="sm:col-span-2" />
+          </fieldset>
+          <fieldset className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-3 sm:grid-cols-6">
+            <legend className="mb-2 text-sm font-semibold">Endereço do responsável</legend>
+            <CepField
+              name="respZip"
+              defaultValue={ra.zip ?? ""}
+              className="min-[400px]:col-span-2 sm:col-span-2"
+              fields={{ street: "respStreet", district: "respDistrict", city: "respCity", state: "respState" }}
+            />
+            <TextField label="Rua" name="respStreet" defaultValue={ra.street ?? ""} className="min-[400px]:col-span-2 sm:col-span-3" />
+            <TextField label="Número" name="respNumber" defaultValue={ra.number ?? ""} />
+            <TextField label="Complemento" name="respComplement" defaultValue={ra.complement ?? ""} className="min-[400px]:col-span-2" />
+            <TextField label="Bairro" name="respDistrict" defaultValue={ra.district ?? ""} className="min-[400px]:col-span-2" />
+            <TextField label="Cidade" name="respCity" defaultValue={ra.city ?? ""} className="min-[400px]:col-span-2" />
+            <TextField label="UF" name="respState" maxLength={2} defaultValue={ra.state ?? ""} />
+          </fieldset>
+        </>
+      ) : null}
       <fieldset className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <legend className="mb-2 text-sm font-semibold">Contato e operação</legend>
         <TextField label="Contato" name="contactName" defaultValue={contact.name ?? ""} />
@@ -117,11 +155,19 @@ function setField(form: HTMLFormElement, name: string, value: string) {
  * por campo. O endereço da consulta vai para o endereço cadastral; o de
  * entrega só muda pela ação explícita "usar também como endereço de entrega".
  */
-function DocumentSection({ c, kind, cnpjPerms }: { c: C | null; kind: string; cnpjPerms: CnpjPermissions }) {
+function DocumentSection({
+  c,
+  personType,
+  setPersonType,
+  cnpjPerms,
+}: {
+  c: C | null;
+  personType: "pf" | "pj";
+  setPersonType: (v: "pf" | "pj") => void;
+  cnpjPerms: CnpjPermissions;
+}) {
   const router = useRouter();
   const initialDoc = String(c?.document ?? "");
-  const initialKind = taxIdKind(initialDoc);
-  const [personType, setPersonType] = useState<"pf" | "pj">(initialKind === "cpf" ? "pf" : initialDoc || kind === "fixed" ? "pj" : "pf");
   const [doc, setDoc] = useState(initialDoc ? formatTaxId(initialDoc) : "");
   const [lookup, setLookup] = useState<LookupResult | null>(null);
   const [current, setCurrent] = useState<Partial<Record<RegistryField, string>>>({});
@@ -224,7 +270,7 @@ function DocumentSection({ c, kind, cnpjPerms }: { c: C | null; kind: string; cn
                     setDeliveryCopied(true);
                   }}
                 >
-                  Usar também como endereço de entrega
+                  Usar como endereço da empresa
                 </button>
                 {deliveryCopied ? <span className="text-xs text-stone-500">Endereço copiado para o formulário. Confira coordenadas e salve.</span> : null}
               </div>
